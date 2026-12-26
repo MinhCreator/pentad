@@ -30,6 +30,32 @@ class SpotlightPortsTest(unittest.TestCase):
             self.assertEqual(json.loads((root / 'spotlight.json').read_text()), reply['history'])
             self.assertEqual(list(root.glob('*.tmp')), [])
 
+    def test_clipboard_list_distinguishes_empty_missing_and_read_failure(self):
+        def reply(effect):
+            with patch.object(spotlight, 'command', side_effect=effect) as call:
+                value = spotlight.handle({'operation': 'clipboard-list'}, '', '')
+                call.assert_called_once_with(['cliphist', 'list'])
+                return value
+        with patch.object(spotlight.shutil, 'which', return_value='/usr/bin/tool'), \
+                patch.object(spotlight, 'clipboard_watch_present', return_value=False):
+            self.assertEqual(reply([b'42\ttext\n']), dict(ok=True, text='42\ttext\n'))
+            empty = dict(ok=True, text='', reason='clipboard-empty', watcher=False)
+            self.assertEqual(reply([b'']), empty)
+            self.assertEqual(reply(subprocess.CalledProcessError(1, ['cliphist'], stderr=b'opening db: please store something first\n')), empty)
+            self.assertEqual(reply(FileNotFoundError()), dict(ok=False, reason='clipboard-missing', missing=['cliphist']))
+            self.assertEqual(reply(subprocess.TimeoutExpired(['cliphist'], 3)), dict(ok=False, reason='clipboard-timeout'))
+            self.assertEqual(reply(PermissionError()), dict(ok=False, reason='clipboard-permission'))
+            self.assertEqual(reply(subprocess.CalledProcessError(1, [], stderr=b'opening db: permission denied /private/path')), dict(ok=False, reason='clipboard-permission'))
+            self.assertEqual(reply(subprocess.CalledProcessError(1, [], stderr=b'could not read private content')), dict(ok=False, reason='clipboard-read-failed'))
+        with patch.object(spotlight.shutil, 'which', return_value=None):
+            self.assertEqual(reply([b'']), dict(ok=False, reason='clipboard-missing', missing=['wl-clipboard']))
+
+    def test_empty_history_does_not_claim_missing_watcher_when_detection_is_unknown(self):
+        with patch.object(spotlight, 'command', return_value=b''), \
+                patch.object(spotlight.shutil, 'which', return_value='/usr/bin/tool'), \
+                patch.object(spotlight, 'clipboard_watch_present', return_value=None):
+            self.assertIsNone(spotlight.handle({'operation': 'clipboard-list'}, '', '')['watcher'])
+
     def test_binary_clipboard_copy_and_delete_use_only_validated_argv(self):
         binary = b'\x89PNG\r\n\x1a\n\x00\xff\x00'
         with patch.object(spotlight, 'command', return_value=binary) as command, \

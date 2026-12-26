@@ -1,8 +1,10 @@
 import QtQuick
 import QtQml
 import Quickshell
+import Quickshell.Io
 import '../logic/spotlight-apps.mjs' as Apps
 import '../logic/spotlight-providers.mjs' as Search
+import '../logic/clipboard-recovery.mjs' as ClipboardRecovery
 import '../logic/spotlight-dispatch.mjs' as Dispatch
 import '../logic/spotlight-sources.mjs' as Sources
 import '../logic/settings-catalog.mjs' as SettingsCatalog
@@ -37,6 +39,68 @@ QtObject {
         history.pinned.concat(history.recent.map(item => item.id)))
     property var history: Dispatch.emptyHistory()
     property var clipboard: []
+    readonly property bool clipboardMode: query.trim() === 'cb' || query.trim().startsWith('cb ')
+    property string clipboardRecovery: ''
+    property bool clipboardWatchWanted: false
+    readonly property bool clipboardWatching: clipboardWatchWanted && clipboardWatch.running
+    readonly property string clipboardRecoveryAction: ClipboardRecovery.recoveryAction(clipboardRecovery, clipboardWatching)
+    function applyClipboardReply(result) {
+        clipboard = result.ok ? String(result.text || '').split('\n').map(Search.parseCliphistLine).filter(item => item !== null) : [];
+        clipboardRecovery = ClipboardRecovery.clipboardRecovery(result, clipboardWatching);
+    }
+    function retryClipboard() {
+        if (!visible || !clipboardMode || pending || services.preview || services.safeMode) return false;
+        error = ''; clipboardRecovery = ''; search(); return true;
+    }
+    function recoverClipboard() {
+        if (!visible || !clipboardMode || pending || services.preview || services.safeMode) return false;
+        if (clipboardRecoveryAction === 'setup') {
+            if (!services.settings) return false;
+            close(); services.settings.openPage('setup'); return true;
+        }
+        if (clipboardRecoveryAction !== 'start') return retryClipboard();
+        // Recheck before enabling: another desktop may have started its watcher meanwhile.
+        const token = session.token();
+        actionPending = true;
+        request({operation: 'clipboard-list'}, reply => {
+            if (!session.live(token)) return;
+            actionPending = false;
+            if (!session.current(token) || !clipboardMode || services.preview || services.safeMode) return;
+            applyClipboardReply(reply);
+            if (clipboardRecoveryAction !== 'start') { accept(token); return; }
+            clipboardWatchWanted = true;
+            clipboardWatch.running = true;
+        });
+        return true;
+    }
+    function stopClipboardWatch() {
+        clipboardWatchWanted = false;
+        clipboardWatch.running = false;
+    }
+    // Opt-in, session only: this process belongs to the shell, not the Spotlight window.
+    // Ignore nil/clear/sensitive and unknown states, including old unsupported wl-paste versions.
+    property Process clipboardWatch: Process {
+        command: ['wl-paste', '--watch', 'sh', '-c', 'if [ "$CLIPBOARD_STATE" = data ]; then exec cliphist store; fi']
+        stdout: SplitParser { onRead: line => {} }
+        stderr: SplitParser { onRead: line => {} }
+        onStarted: root.clipboardWatchRefresh.restart()
+        onExited: function(code) {
+            if (!root.clipboardWatchWanted) return;
+            root.clipboardWatchWanted = false;
+            root.clipboardWatchRefresh.stop();
+            if (root.visible && root.clipboardMode) root.clipboardRecovery = 'watch-failed';
+        }
+    }
+    property Timer clipboardWatchRefresh: Timer {
+        interval: 450
+        onTriggered: if (root.visible && root.clipboardMode && !root.pending) root.retryClipboard()
+    }
+    property Connections clipboardSafety: Connections {
+        target: root.services
+        ignoreUnknownSignals: true
+        function onSafeModeChanged() { if (root.services.safeMode) root.stopClipboardWatch(); }
+        function onPreviewChanged() { if (root.services.preview) root.stopClipboardWatch(); }
+    }
     property var files: []
     // The text `files` answers; the live index ranks its files for exactly this text.
     property string filesQuery: ''
@@ -154,7 +218,7 @@ QtObject {
         { id: 'more', label: tr('More actions'), keys: 'Tab' }
     ]
     onQueryChanged: {
-        page = 'results'; previewImage = ''; error = ''; status = ''; folderFallback = null;
+        page = 'results'; previewImage = ''; error = ''; status = ''; folderFallback = null; clipboardRecovery = '';
         if (visible) { session.revision++; dispatcher.cancel(); searchPending = true; queryTimer.restart(); }
     }
     onCatalogChanged: if (visible) queryTimer.restart()
@@ -401,7 +465,7 @@ QtObject {
         searchPending = false; actionPending = false; previewImage = ''; error = ''; status = '';
         files = []; filesQuery = ''; sourceAnswered = ({}); windows = []; openWindows = []; selectionImage = ''; imageCache.clear(); moveDirection = 1;
         selectionText = null; textCache.clear();
-        folderFallback = null;
+        folderFallback = null; clipboardRecovery = '';
     }
     function clipTextId(result) {
         return result?.category === 'clipboard' && result.preview?.type === 'text' ? result.preview.metadata.ID : '';
@@ -479,8 +543,7 @@ QtObject {
         if (clean === 'cb' || clean.startsWith('cb ')) {
             requestLatest('clipboard-list', { operation: 'clipboard-list' }, result => {
                 if (!session.current(token)) return;
-                clipboard = result.ok ? result.text.split('\n').map(Search.parseCliphistLine).filter(item => item !== null) : [];
-                if (!result.ok) error = tr('Clipboard history unavailable');
+                applyClipboardReply(result);
                 accept(token);
             });
         } else if (clean.startsWith(':')) {

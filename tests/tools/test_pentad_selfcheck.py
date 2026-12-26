@@ -36,10 +36,16 @@ class SelfCheckTest(unittest.TestCase):
         self.program('wl-copy')
         reply = self.ask({'operation': 'check', 'features': ['Clipboard history', 'Text recognition']})
         self.assertEqual(reply['missing'], {
-            'Clipboard history': [{'name': 'cliphist', 'packages': ['cliphist']}],
+            'Clipboard history': [{'name': 'cliphist', 'packages': ['cliphist']},
+                                  {'name': 'wl-paste', 'packages': ['wl-clipboard']}],
             'Text recognition': [{'name': 'tesseract', 'packages': ['tesseract', 'tesseract-data-eng']}]})
         self.assertFalse(reply['canInstall'])
         self.assertEqual(reply['keyboard'], {})
+        self.program('cliphist')
+        self.assertEqual(self.ask({'operation': 'check', 'features': ['Clipboard history']})['missing'],
+                         {'Clipboard history': [{'name': 'wl-paste', 'packages': ['wl-clipboard']}]})
+        self.program('wl-paste')
+        self.assertEqual(self.ask({'operation': 'check', 'features': ['Clipboard history']})['missing'], {})
 
     def test_one_of_several_programs_is_enough(self):
         request = {'operation': 'check', 'features': ['Translation']}
