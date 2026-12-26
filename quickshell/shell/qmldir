@@ -13,6 +13,7 @@ SpotlightHost 1.0 SpotlightHost.qml
 SpotlightSelectionBar 1.0 SpotlightSelectionBar.qml
 SpotlightQuickLook 1.0 SpotlightQuickLook.qml
 SpotlightEmojiGrid 1.0 SpotlightEmojiGrid.qml
+SpotlightEmptyState 1.0 SpotlightEmptyState.qml
 NavigationShortcuts 1.0 NavigationShortcuts.qml
 ScreenshotHost 1.0 ScreenshotHost.qml
 FeatureShortcuts 1.0 FeatureShortcuts.qml

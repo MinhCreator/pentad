@@ -61,7 +61,7 @@ FEATURES = (
     Feature("Mixed recording audio", (program("ffmpeg"),)),
     Feature("Instant replay", (program("gpu-screen-recorder"),)),
     Feature("Clip editor and previews", (program("ffmpeg"), program("ffprobe", "ffmpeg"))),
-    Feature("Clipboard history", (program("cliphist"), program("wl-copy", "wl-clipboard"))),
+    Feature("Clipboard history", (program("cliphist"), program("wl-copy", "wl-clipboard"), program("wl-paste", "wl-clipboard"))),
     Feature("Opening apps and links",
             (program("gtk-launch", "gtk3"), program("xdg-open", "xdg-utils"))),
     Feature("Emoji", (font("Noto Color Emoji", "noto-fonts-emoji"),)),

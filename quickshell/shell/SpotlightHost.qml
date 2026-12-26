@@ -18,6 +18,9 @@ PanelWindow {
     required property var services
     readonly property var spotlight: services.spotlight
     readonly property bool emojiMode: spotlight.page === 'results' && /^\s*:/.test(spotlight.query)
+    readonly property string clipboardRecovery: !spotlight.searchPending && spotlight.results.length === 0
+        ? String(spotlight.clipboardRecovery || '') : ''
+    readonly property string clipboardAction: clipboardRecovery ? String(spotlight.clipboardRecoveryAction || '') : ''
     property int focusGeneration: 0
     // Hit-test once per position change in the window, not per delegate hover-enter.
     // Scrolling/rebuilding delegates under a resting pointer is not pointer input.
@@ -170,6 +173,11 @@ PanelWindow {
             else if (browseAll && !spotlight.query.trim()) browseAll = false;
             else spotlight.close();
         }
+        else if (ctrl && shift && event.key === Qt.Key_H && spotlight.clipboardWatching === true) {
+            if (!event.isAutoRepeat) spotlight.stopClipboardWatch();
+        } else if (event.key === Qt.Key_F5 && (spotlight.query.trim() === 'cb' || spotlight.query.trim().startsWith('cb ')) && !spotlight.pending) {
+            if (!event.isAutoRepeat) spotlight.retryClipboard?.();
+        }
         // The text field owns Space until the user actually navigates to a result.
         else if (space && rowFocus && (previewFile || (spotlight.page === 'results' && Search.quickLookUri(spotlight.selectedResult)))) {
             if (!event.isAutoRepeat) {
@@ -247,7 +255,9 @@ PanelWindow {
             else if (shift && spotlight.page === 'results' && spotlight.selectedResult?.category === 'file')
                 spotlight.runAction('reveal');
             else if (spotlight.page === 'actions') spotlight.runAction(spotlight.actions[spotlight.actionIndex]?.id);
-            else spotlight.activate();
+            else if (clipboardAction && !ctrl && !shift && !alt) {
+                if (!event.isAutoRepeat) spotlight.recoverClipboard?.();
+            } else spotlight.activate();
         } else {
             // A printable key, caret movement, paste or selection returns to ordinary editing.
             if (rowFocus && ![Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta].includes(event.key))
@@ -691,6 +701,14 @@ PanelWindow {
                                 onClicked: { window.spotlight.runAction('mode-clipboard'); search.forceActiveFocus(); }
                             }
                             ModeButton {
+                                objectName: 'spotlight-stop-clipboard-watch'
+                                visible: window.spotlight.clipboardWatching === true
+                                    && (window.spotlight.query.trim() === 'cb' || window.spotlight.query.trim().startsWith('cb '))
+                                label: window.services.text('Stop saving clipboard history (Ctrl+Shift+H)')
+                                iconSource: Qt.resolvedUrl('../assets/icons/material/activity/stop-circle-symbolic.svg')
+                                onClicked: { window.spotlight.stopClipboardWatch(); search.forceActiveFocus(); }
+                            }
+                            ModeButton {
                                 label: window.services.text('Emoji')
                                 iconSource: Qt.resolvedUrl('../assets/icons/spotlight/emoji.svg')
                                 selected: window.spotlight.query.trim().startsWith(':')
@@ -897,27 +915,15 @@ PanelWindow {
                                 ScrollBar.vertical: ScrollBar { id: listScrollBar; policy: ScrollBar.AsNeeded }
                                 delegate: resultRow
                                 // An empty answer, or a first search still running, says so in the middle of the sheet.
-                                Column {
-                                    objectName: 'spotlight-empty'
-                                    anchors.centerIn: parent; width: parent.width - 48
-                                    spacing: Metrics.space2
+                                SpotlightEmptyState {
+                                    anchors.centerIn: parent; width: Math.max(0, parent.width - 48)
                                     visible: list.count === 0 && !window.home
-                                    ContinuousSurface {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 48; height: 48; extent: height / 2
-                                        fill: Theme.tokens.layerHover
-                                        PentadIcon {
-                                            anchors.centerIn: parent; pixelSize: Metrics.menuActionIcon
-                                            source: Qt.resolvedUrl('../assets/icons/material/media/search-symbolic.svg')
-                                            color: Theme.tokens.textMuted
-                                        }
-                                    }
-                                    PentadText {
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: window.spotlight.searchPending ? window.services.text('Searching…') : window.services.text('No results')
-                                        color: Theme.tokens.textMuted
-                                    }
+                                    services: window.services
+                                    recovery: window.clipboardRecovery
+                                    action: window.clipboardAction
+                                    searching: window.spotlight.searchPending
+                                    pending: window.spotlight.pending
+                                    onTriggered: { window.spotlight.recoverClipboard(); search.forceActiveFocus(); }
                                 }
                             }
                             Rectangle {

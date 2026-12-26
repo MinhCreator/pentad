@@ -55,6 +55,59 @@ def command(argv, data=None):
         raise ValueError('Response is too large')
     return result.stdout
 
+def clipboard_watch_present():
+    """Only report the presence of a same-user watcher, never its arguments."""
+    try:
+        for entry in Path('/proc').iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != os.getuid():
+                    continue
+                with (entry / 'cmdline').open('rb') as stream:
+                    argv = stream.read(16384).split(b'\0')
+                if argv and argv[0].rsplit(b'/', 1)[-1] == b'wl-paste' and any(
+                        arg in (b'--watch', b'-w') for arg in argv[1:]):
+                    return True
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        return None
+    return False
+
+
+def clipboard_empty():
+    missing = [name for name in ('wl-copy', 'wl-paste') if shutil.which(name) is None]
+    if missing:
+        return dict(ok=False, reason='clipboard-missing', missing=['wl-clipboard'])
+    return dict(ok=True, text='', reason='clipboard-empty', watcher=clipboard_watch_present())
+
+
+def clipboard_list():
+    try:
+        text = command(['cliphist', 'list']).decode('utf-8', errors='replace')[:1024 * 1024]
+    except FileNotFoundError:
+        return dict(ok=False, reason='clipboard-missing', missing=['cliphist'])
+    except subprocess.TimeoutExpired:
+        return dict(ok=False, reason='clipboard-timeout')
+    except PermissionError:
+        return dict(ok=False, reason='clipboard-permission')
+    except subprocess.CalledProcessError as error:
+        # Cliphist uses this exact message before the first item has been stored.
+        # Do not expose stderr (which may contain paths or clipboard-related data).
+        detail = (error.stderr or b'').lower().strip()
+        if detail in (b'please store something first', b'opening db: please store something first'):
+            return clipboard_empty()
+        if b'permission denied' in detail:
+            return dict(ok=False, reason='clipboard-permission')
+        if detail.endswith(b'timeout') or b'database is locked' in detail:
+            return dict(ok=False, reason='clipboard-timeout')
+        return dict(ok=False, reason='clipboard-read-failed')
+    except (OSError, ValueError):
+        return dict(ok=False, reason='clipboard-read-failed')
+    return dict(ok=True, text=text) if text.strip() else clipboard_empty()
+
+
 def copy_to_clipboard(data):
     # wl-copy forks a child that serves the selection; with a stdout pipe that child keeps it open,
     # so run() would wait for EOF until the timeout and report a copy that succeeded as failed.
@@ -307,7 +360,7 @@ def handle(request, state_root, emoji_path, cache=None):
     if operation == 'steam-icons':
         return dict(ok=True, icons=steam_icons())
     if operation == 'clipboard-list':
-        return dict(ok=True, text=command(['cliphist', 'list']).decode('utf-8', errors='replace')[:1024 * 1024])
+        return clipboard_list()
     if operation == 'copy-text':
         text = request.get('text')
         if not isinstance(text, str) or len(text.encode()) > 1024 * 1024:
