@@ -244,6 +244,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(play.output_size(run, name='DP-1'), (2560, 1440))
         self.assertEqual(play.output_size(run, name='gone'), (1080, 1920))
 
+    @patch.object(play, 'mangohud_available', lambda: False)
     def test_dry_run_prints_the_plan_and_a_broken_setting_never_stops_the_game(self):
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, 'interface.json').write_text(json.dumps({'gameFpsLimit': 60}))

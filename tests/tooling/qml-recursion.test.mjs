@@ -12,7 +12,13 @@ test('shell and overview components are registered in their directory import man
     const manifest = await readFile(path.join(directory, 'qmldir'), 'utf8');
     const declarations = [...manifest.matchAll(/^(\w+)\s+\d+\.\d+\s+(\S+\.qml)\s*$/gm)];
     const files = (await readdir(directory)).filter(file => file.endsWith('.qml')).sort();
-    assert.deepEqual(declarations.map(match => match[2]).sort(), files,
+    // Motion wallpaper components load by URL to keep Qt Multimedia optional.
+    const lazy = relative === 'quickshell/shell' ? ['WallpaperAnimated.qml', 'WallpaperVideo.qml'] : [];
+    if (lazy.length) {
+      const loader = await readFile(path.join(directory, 'WallpaperWindow.qml'), 'utf8');
+      for (const file of lazy) assert.ok(loader.includes('Qt.resolvedUrl("' + file + '")'), file);
+    }
+    assert.deepEqual([...declarations.map(match => match[2]), ...lazy].sort(), files,
       `Every ${relative} component must be exported for directory imports to resolve it`);
     for (const [, type, file] of declarations) assert.equal(type, path.basename(file, '.qml'));
   }
