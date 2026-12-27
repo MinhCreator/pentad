@@ -50,7 +50,7 @@ if [ -z "$destdir" ] && [ -d "$share/quickshell" ] && command -v qs >/dev/null 2
   esac
 fi
 
-# On Arch, offer to install what Pentad cannot start without; optional packages stay in pentad doctor.
+# On Arch, offer to install what Pentad cannot start without; optional programs are managed in Settings.
 offer_required_packages() {
   command -v pacman >/dev/null 2>&1 || return 0
   if command -v python3 >/dev/null 2>&1; then
@@ -170,7 +170,7 @@ printf '%s\n' '' 'Next steps:' \
   "  2. In a terminal inside Hyprland, switch the session to Pentad:  $pentad setup" \
   '     It shows every edit and asks first: Pentad starts with Hyprland, and a fresh config also gets its key bindings.' \
   "  3. Check what Pentad finds on this system:  $pentad doctor" \
-  "     On Arch, $pentad doctor --install installs what the optional features use." \
+  "     On Arch, $pentad doctor --install offers missing required packages." \
   '  To wire it up by hand instead, in hyprland.lua:' \
   "       hl.on(\"hyprland.start\", function () hl.exec_cmd(\"$pentad start\") end)" \
   "     or in hyprland.conf:  exec-once = $pentad start" \

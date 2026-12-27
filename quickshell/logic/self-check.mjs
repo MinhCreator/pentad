@@ -8,28 +8,27 @@ import { layoutsFrom, parseOption } from './input-settings.mjs';
 
 // The features worth knowing, in the order the list shows them.
 //   actions   hotkey ids (logic/hotkeys.mjs); the first one's key is shown beside the feature
-//   features  rows of `pentad doctor` (FEATURES in tools/pentad_doctor.py), by label
+//   features  rows of `pentad doctor --features` (FEATURES in tools/pentad_doctor.py), by label
 //   folders   the places it saves to (FOLDERS in tools/pentad_selfcheck.py)
 //   service   its programs need a system service set up too, so the list names them without Install
-//   notify    the parts a person misses at once: an action id or a feature label. Only these are
-//             worth a notification; everything else waits in the list.
+//   notify    shortcut conflicts worth a notification. Optional programs stay in Settings.
 export const CAPABILITIES = Object.freeze([
   { id: 'search', icon: 'material/radio-button-checked-symbolic.svg', label: 'Spotlight',
     purpose: 'Find apps, files, emoji and answers.',
-    actions: ['search', 'emoji'], features: ['Opening apps and links'], notify: ['Opening apps and links'] },
+    actions: ['search', 'emoji'], features: ['Opening apps and links'], notify: [] },
   { id: 'windows', icon: 'fluent/fluent-desktop-symbolic.svg', label: 'Windows and workspaces',
     purpose: 'See every workspace and move windows between them.',
     actions: ['overview'], features: [], notify: ['overview'], switcher: 'window-next' },
   { id: 'screenshots', icon: 'material/screenshot-region-symbolic.svg', label: 'Screenshots',
     purpose: 'Capture a region, a window or a display, then mark it up.',
     actions: ['screenshot-monitor', 'screenshot-edit', 'screenshot-copy', 'screenshot-window'],
-    features: ['Screenshots'], folders: ['screenshots'], notify: ['screenshot-monitor', 'screenshot-edit', 'Screenshots'] },
+    features: ['Screenshots'], folders: ['screenshots'], notify: ['screenshot-monitor', 'screenshot-edit'] },
   { id: 'clipboard', icon: 'material/tools/text-snippet-symbolic.svg', label: 'Clipboard history',
     purpose: 'Paste anything you copied earlier.',
-    actions: ['clipboard'], features: ['Clipboard history'], notify: ['clipboard', 'Clipboard history'] },
+    actions: ['clipboard'], features: ['Clipboard history'], notify: ['clipboard'] },
   { id: 'sound', icon: 'tabler/volume-symbolic.svg', label: 'Sound',
     purpose: 'Volume for each app and a switch between outputs.',
-    actions: [], features: ['Volume', 'Switching audio output'], notify: ['Volume'] },
+    actions: [], features: ['Volume', 'Switching audio output'], notify: [] },
   { id: 'recording', icon: 'material/videocam-symbolic.svg', label: 'Screen recording',
     purpose: 'Record an area or the whole display.',
     actions: ['capture-record'], features: ['Screen recording'], folders: ['recordings'], notify: [] },
@@ -152,17 +151,15 @@ export function findIssues(facts) {
   const status = isObject(facts.status) ? facts.status : null;
   for (const item of CAPABILITIES) {
     const needs = [];
-    let urgent = false;
     for (const label of item.features) {
       const missing = reply ? list(reply.missing[label]) : [];
       if (!missing.length) continue;
-      if (item.notify.indexOf(label) >= 0) urgent = true;
       for (const need of missing) if (!needs.some(function(other) { return other.name === need.name; })) needs.push(need);
     }
     if (needs.length) {
       const packages = [];
       for (const need of needs) for (const name of need.packages) if (packages.indexOf(name) < 0) packages.push(name);
-      issues.push({ id: 'programs:' + item.id, capability: item.id, kind: 'programs', notify: urgent,
+      issues.push({ id: 'programs:' + item.id, capability: item.id, kind: 'programs', notify: false,
         programs: needs.map(function(need) { return need.name; }), packages: reply.canInstall && !item.service ? packages : [] });
     }
     for (const name of list(item.folders)) {

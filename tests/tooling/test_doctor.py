@@ -58,14 +58,16 @@ class DoctorTests(unittest.TestCase):
         modules = patch.object(doctor.importlib.util, "find_spec", return_value=object())
         modules.start()
         self.addCleanup(modules.stop)
+        # Keep the host system bus out of the fake installation.
+        self.enterContext(patch.object(doctor, "firewall_state", return_value={"running": False}))
 
     def fake(self, name: str, body: str = "true") -> None:
         write(self.bin / name, f"#!/bin/sh\n{body}\n", 0o755)
 
-    def run_doctor(self) -> tuple[str, int]:
+    def run_doctor(self, *args) -> tuple[str, int]:
         output = io.StringIO()
         with redirect_stdout(output):
-            status = doctor.main(["--root", str(self.root), "--qs", "qs"], self.env, self.system)
+            status = doctor.main(["--root", str(self.root), "--qs", "qs", *args], self.env, self.system)
         return output.getvalue(), status
 
     def proc(self, pid: int, comm: str, cmdline: list[str] | None = None, cgroup: str = "", ppid: int = 1371,
@@ -124,12 +126,12 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn("Could not check", output)
 
     def test_easy_anti_cheat_is_checked_only_once_epics_launcher_is_installed(self):
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertNotIn("Easy Anti-Cheat", output)
         write(self.temp / "data/applications/pentad-epic-games-launcher.desktop", "[Desktop Entry]\n")
         write(self.temp / "data/pentad/apps/epic-games/EpicGamesLauncher.AppImage")
         write(self.system / ("sys/firmware/efi/efivars/SecureBoot-" + doctor.anticheat.EFI_GLOBAL), "\x06\x00\x00\x00\x00")
-        output, status = self.run_doctor()
+        output, status = self.run_doctor("--features")
         self.assertEqual(status, 0, output)
         self.assertIn("Games with Easy Anti-Cheat (Fortnite)", output)
         self.assertIn("missing  Secure Boot: Secure Boot is off.", output)
@@ -138,19 +140,19 @@ class DoctorTests(unittest.TestCase):
     def test_a_missing_polkit_agent_is_named_with_its_package(self):
         shutil.rmtree(self.system / "proc/1500")
         self.proc(7, "polkitd", ["/usr/lib/polkit-1/polkitd", "--no-debug"])
-        output, status = self.run_doctor()
+        output, status = self.run_doctor("--features")
         self.assertEqual(status, 0, output)
         self.assertIn("missing  Polkit agent: without one, administrator password prompts", output)
-        self.assertIn("hyprpolkitagent", output.split("For every feature: ")[1])
+        self.assertIn("hyprpolkitagent", output.split("Optional packages")[1])
 
         # comm is cut to 15 characters; the command line still names the agent.
         self.proc(8, "polkit-gnome-au", ["/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"])
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("ok       Polkit agent", output)
 
         del self.env["HYPRLAND_INSTANCE_SIGNATURE"]
         shutil.rmtree(self.system / "proc/8")
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("unknown  Polkit agent", output)
 
     def test_pentads_own_polkit_agent_counts_while_its_process_lives(self):
@@ -161,16 +163,16 @@ class DoctorTests(unittest.TestCase):
         state = runtime / "pentad-polkit.state"
         state.write_text("registered 4242\n", encoding="utf-8")
         self.proc(4242, "qs", ["qs", "-p", "shell.qml"])
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("ok       Polkit agent: Pentad", output)
 
         # A file left by a shell that has since stopped says nothing.
         shutil.rmtree(self.system / "proc/4242")
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("missing  Polkit agent", output)
 
         state.write_text("", encoding="utf-8")
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("missing  Polkit agent", output)
 
     def test_firewall_that_keeps_an_installed_app_out_gets_a_note(self):
@@ -620,25 +622,25 @@ class DoctorTests(unittest.TestCase):
     def test_missing_optional_program_only_disables_its_feature(self):
         (self.bin / "wf-recorder").unlink()
         (self.bin / "wl-copy").unlink()
-        output, status = self.run_doctor()
+        output, status = self.run_doctor("--features")
         self.assertEqual(status, 0)
         self.assertIn("missing  Screen recording: needs wf-recorder", output)
         self.assertIn("missing  Screenshots: needs wl-copy (wl-clipboard)", output)
-        self.assertRegex(output, r"For every feature: sudo pacman -S --needed wl-clipboard wf-recorder\n")
+        self.assertRegex(output, r"Optional packages\n  wl-clipboard wf-recorder\n")
 
     def test_missing_filter_library_names_its_package_once(self):
         (self.temp / "ladspa/sc4_1882.so").unlink()
         (self.temp / "ladspa/gate_1410.so").unlink()
-        output, status = self.run_doctor()
+        output, status = self.run_doctor("--features")
         self.assertEqual(status, 0)
         self.assertIn("ok       Equalizer and sound filters", output)
         self.assertIn("ok       Noise suppression", output)
         self.assertIn("missing  Noise gate, compressor and limiter: needs sc4_1882 (swh-plugins), gate_1410 (swh-plugins)", output)
-        self.assertRegex(output, r"For every feature: sudo pacman -S --needed swh-plugins\n")
+        self.assertRegex(output, r"Optional packages\n  swh-plugins\n")
 
     def test_one_alternative_is_enough(self):
         (self.bin / "brightnessctl").unlink()
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("ok       Brightness", output)
 
     def test_other_distributions_get_program_names_without_pacman(self):
@@ -647,7 +649,11 @@ class DoctorTests(unittest.TestCase):
         (self.bin / "qs").unlink()
         output, status = self.run_doctor()
         self.assertEqual(status, 1)
-        self.assertIn("Screenshots: needs wl-copy\n", output)
+        self.assertNotIn("Screenshots", output)
+        features, code = self.run_doctor("--features")
+        self.assertEqual(code, 0)
+        self.assertIn("Screenshots: needs wl-copy\n", features)
+        self.assertNotIn("pacman", features)
         self.assertNotIn("pacman", output)
         self.assertIn("distribution's package manager", output)
 
@@ -668,7 +674,8 @@ class DoctorTests(unittest.TestCase):
         del self.env["HYPRLAND_INSTANCE_SIGNATURE"]
         output, _ = self.run_doctor()
         self.assertTrue(output.startswith("[Pentad doctor]\n"), output)
-        self.assertIn("  [ok]     [Screenshots]\n", output)
+        self.assertNotIn("[Screenshots]", output)
+        self.assertIn("  [ok]     [Screenshots]\n", self.run_doctor("--features")[0])
         self.assertIn("[This is not a Hyprland session right now; Pentad runs inside Hyprland.]", output)
         # Product names and versions are not translated.
         self.assertIn("  [ok]     Quickshell 0.3.2\n", output)
@@ -712,9 +719,9 @@ class DoctorTests(unittest.TestCase):
     def test_text_recognition_brings_the_english_language_pack(self):
         # Without a pack named, pacman asks which of its 128 providers to install, defaulting to Afrikaans.
         (self.bin / "tesseract").unlink()
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("missing  Text recognition: needs tesseract\n", output)
-        self.assertRegex(output, r"For every feature: sudo pacman -S --needed tesseract tesseract-data-eng\n")
+        self.assertRegex(output, r"Optional packages\n  tesseract tesseract-data-eng\n")
 
     def run_install(self, answer: str) -> tuple[str, int, list[list[str]]]:
         calls: list[list[str]] = []
@@ -734,28 +741,47 @@ class DoctorTests(unittest.TestCase):
         output, status, calls = self.run_install("y\n")
         self.assertEqual(status, 0, output)
         self.assertIn("  Or let pentad doctor --install run it for you.\n", output)
-        self.assertEqual(calls, [["sudo", "pacman", "-S", "--needed", "quickshell", "wf-recorder"]])
-        self.assertIn('Install them now with "sudo pacman -S --needed quickshell wf-recorder"? [y/N] ', output)
+        self.assertEqual(calls, [["sudo", "pacman", "-S", "--needed", "quickshell"]])
+        self.assertIn('Install them now with "sudo pacman -S --needed quickshell"? [y/N] ', output)
         self.assertTrue(output.endswith("Done. Run pentad doctor again to see what Pentad finds now.\n"), output)
 
-    def test_install_enables_the_polkit_agent_it_installed(self):
+    def test_default_and_install_skip_optional_probes(self):
         self.fake("pacman")
         shutil.rmtree(self.system / "proc/1500")
-        output, status, calls = self.run_install("y\n")
-        self.assertEqual(status, 0, output)
-        self.assertEqual(calls, [["sudo", "pacman", "-S", "--needed", "hyprpolkitagent"],
-                                 ["systemctl", "--user", "enable", "--now", "hyprpolkitagent"]])
+        (self.bin / "wf-recorder").unlink()
+        with patch.object(doctor, "feature_report", side_effect=AssertionError), \
+                patch.object(doctor, "font_families", side_effect=AssertionError), \
+                patch.object(doctor.epic, "status", side_effect=AssertionError):
+            output, status = self.run_doctor()
+            self.assertEqual(status, 0)
+            for label in ("Recommended", "Features", "Polkit agent", "Screen recording", "wf-recorder", "pacman"):
+                self.assertNotIn(label, output)
+            output, status, calls = self.run_install("y\n")
+            self.assertEqual((status, calls), (0, []))
+            self.assertNotIn("hyprpolkitagent", output)
+            doctor.firewall_state.assert_not_called()
+
+    def test_optional_report_is_read_only_and_never_red(self):
+        (self.bin / "wf-recorder").unlink()
+        with patch.object(doctor, "quickshell_version", side_effect=AssertionError):
+            report = doctor.feature_report(self.root, self.env, self.system, True)
+        self.assertNotIn("\033[31m", report)
+        self.assertIn("\033[33m", report)
+        self.assertNotIn("sudo pacman", report)
+        self.assertNotIn("--install", report)
+        self.fake("wf-recorder")
+        self.assertIn("ok       Screen recording", self.run_doctor("--features")[0])
 
     def test_install_declined_or_not_needed_runs_nothing(self):
         self.fake("pacman")
-        (self.bin / "wf-recorder").unlink()
+        (self.bin / "Hyprland").unlink()
         output, status, calls = self.run_install("\n")
         self.assertEqual((status, calls), (1, []))
-        self.assertIn("Nothing installed. Install them later with: sudo pacman -S --needed wf-recorder\n", output)
-        self.fake("wf-recorder")
+        self.assertIn("Nothing installed. Install them later with: sudo pacman -S --needed hyprland\n", output)
+        self.fake("Hyprland")
         output, status, calls = self.run_install("")
         self.assertEqual((status, calls), (0, []))
-        self.assertTrue(output.endswith("Nothing to install: every package Pentad uses is already here.\n"), output)
+        self.assertTrue(output.endswith("No required packages to install.\n"), output)
 
     def test_install_elsewhere_points_to_the_distribution(self):
         write(self.system / "etc/os-release", "ID=fedora\n")
@@ -765,10 +791,10 @@ class DoctorTests(unittest.TestCase):
 
     def test_the_bundled_geist_counts_without_the_system_font(self):
         self.fake("fc-list", 'echo "Noto Sans"')
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("missing  Geist font", output)
         write(self.root / "assets/fonts/Geist-Variable.ttf")
-        output, _ = self.run_doctor()
+        output, _ = self.run_doctor("--features")
         self.assertIn("ok       Geist font", output)
 
 if __name__ == "__main__":
