@@ -1,6 +1,8 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import qs.components
+import qs.features.bar
 import qs.theme
 import "../../logic/tool-catalog.mjs" as Tools
 import "../../logic/chat.mjs" as ChatLogic
@@ -70,7 +72,67 @@ Item {
         + (setupCard.visible ? setupCard.height + content.spacing : 0)
         + (composer.visible ? composer.height + content.spacing : 0)
         + (buttonRow.visible ? buttonRow.height + content.spacing : 0)
-    implicitHeight: fixedHeight + (historyScroll.visible ? historyMin + content.spacing : 0)
+    implicitHeight: managingStorage ? 500 : fixedHeight + (historyScroll.visible ? historyMin + content.spacing : 0)
+    property bool managingStorage: false
+    Loader {
+        anchors.fill: parent
+        active: root.managingStorage && root.presented
+        sourceComponent: StorageDetails {
+            services: root.services
+            memory: null
+            chatOptions: root.availability?.available && root.chatService ? root.chatService.callOptions(root.profile, root.instanceId) : null
+            onBack: {
+                root.managingStorage = false;
+                storageButton.forceActiveFocus();
+            }
+        }
+    }
+
+    readonly property var voice: services?.systemSettings?.voice || null
+    readonly property bool dictating: voice?.owner === root
+    readonly property bool voiceVisible: presented && !needsModel && !managingStorage
+    property string voiceError: ''
+
+    function toggleVoice() {
+        if (!voice?.enabled)
+            return;
+        if (!voice.provider) {
+            services.settings?.openPage('input', 'voice');
+            return;
+        }
+        voiceError = '';
+        composer.forceActiveFocus();
+        if (dictating)
+            voice.stop(root);
+        else
+            voice.start(root);
+    }
+    function checkVoiceFocus() {
+        if (dictating && voice.activeApp === 'handy' && !composer.activeFocus && !mic.activeFocus)
+            voice.cancel(root);
+    }
+    onVoiceVisibleChanged: {
+        if (voiceVisible) {
+            voice?.refresh();
+        } else {
+            voiceError = '';
+            voice?.cancel(root);
+        }
+    }
+    Connections {
+        target: root.voice
+        function onCompleted(target, text, failed) {
+            if (target !== root || !root.voiceVisible)
+                return;
+            if (failed) {
+                root.voiceError = root.services.text('Dictation failed. Check the app in Input settings.');
+            } else if (text) {
+                const before = composer.text.slice(0, composer.cursorPosition);
+                const space = before && !/\s$/.test(before) ? ' ' : '';
+                composer.insert(composer.cursorPosition, space + text);
+            }
+        }
+    }
 
     function attach() {
         if (!chatService)
@@ -86,7 +148,7 @@ Item {
             composer.text = services.toolWorkspace.draftFor('pentad.chat') || chatState.draft || '';
     }
     function send() {
-        if (!session)
+        if (!session || dictating)
             return;
         const text = composer.text;
         session.setDraft(text);
@@ -191,6 +253,8 @@ Item {
     }
     Component.onCompleted: {
         attach();
+        if (voiceVisible)
+            voice?.refresh();
         warmIfWanted();
     }
     onServicesChanged: if (services && services.chat)
@@ -200,6 +264,7 @@ Item {
         attach();
     }
     Component.onDestruction: {
+        voice?.cancel(root);
         unsubscribeSession?.();
         session?.release();
     }
@@ -222,6 +287,7 @@ Item {
 
     Column {
         id: content
+        visible: !root.managingStorage
         width: root.width
         spacing: Metrics.space2
         Row {
@@ -271,12 +337,22 @@ Item {
                 onHelpActionTriggered: if (root.services.settings) root.services.settings.openPage('models')
             }
         }
+        PentadButton {
+            id: storageButton
+            objectName: 'chat-storage'
+            width: parent.width
+            text: root.services.text('Storage and memory')
+            requestedEnabled: !root.streaming
+            onClicked: root.managingStorage = true
+        }
         PentadText {
             id: statusLine
             objectName: 'chat-status'
             width: parent.width
             visible: text !== ''
-            text: root.statusText()
+            text: root.dictating ? (root.voice.phase === 'transcribing' ? root.services.text('Transcribing…')
+                : root.voice.phase === 'starting' ? root.services.text('Starting dictation…')
+                : root.services.text('Listening… Press Stop to finish.')) : root.voiceError || root.statusText()
             color: root.chatState.status === 'error' || root.actionFailed && root.actionMessage || root.modelsBroken && root.registrySource ? Theme.tokens.error : Theme.tokens.textMuted
             role: 'caption'
             wrapMode: Text.Wrap
@@ -319,6 +395,7 @@ Item {
                 Repeater {
                     model: root.chatState.messages
                     delegate: PentadCard {
+                        id: messageCard
                         required property var modelData
                         width: history.width
                         implicitHeight: label.implicitHeight + 2 * Metrics.space2
@@ -327,7 +404,7 @@ Item {
                             x: Metrics.space2
                             y: Metrics.space2
                             width: parent.width - 2 * Metrics.space2
-                            text: (modelData.role === 'user' ? root.services.text('You: ') : root.services.text('Assistant: ')) + (modelData.content || (modelData.status === 'partial' ? '…' : ''))
+                            text: (messageCard.modelData.role === 'user' ? root.services.text('You: ') : root.services.text('Assistant: ')) + (messageCard.modelData.content || (messageCard.modelData.status === 'partial' ? '…' : ''))
                             role: 'body'
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
@@ -342,8 +419,12 @@ Item {
             visible: !root.needsModel
             onHoveredChanged: if (hovered)
                 root.engage()
-            onActiveFocusChanged: if (activeFocus)
-                root.engage()
+            onActiveFocusChanged: {
+                if (activeFocus)
+                    root.engage();
+                else if (root.dictating)
+                    Qt.callLater(root.checkVoiceFocus);
+            }
             width: parent.width
             height: 76
             placeholderText: root.services.text('Message…')
@@ -360,10 +441,16 @@ Item {
                 radius: Metrics.radiusSmall
             }
             onTextChanged: {
+                root.voiceError = '';
                 if (root.session)
                     root.session.setDraft(text);
                 if (root.services.toolWorkspace)
                     root.services.toolWorkspace.setDraft('pentad.chat', text);
+            }
+            Keys.onEscapePressed: function (event) {
+                event.accepted = root.dictating;
+                if (root.dictating)
+                    root.voice.cancel(root);
             }
             Keys.onReturnPressed: function (event) {
                 if (!event.modifiers) {
@@ -377,19 +464,38 @@ Item {
             visible: !root.needsModel
             width: parent.width
             spacing: Metrics.space2
+            readonly property real actionWidth: (width - spacing - (mic.visible ? mic.width + spacing : 0)) / 2
+            PentadButton {
+                id: mic
+                objectName: 'chat-dictate'
+                visible: !!root.voice?.enabled
+                width: height
+                focusPolicy: Qt.TabFocus
+                onActiveFocusChanged: if (!activeFocus && root.dictating) Qt.callLater(root.checkVoiceFocus)
+                restFill: Theme.tokens.surfaceOverlay
+                iconSource: Qt.resolvedUrl('../../assets/icons/material/' + (root.dictating ? 'activity/stop-circle-symbolic.svg' : 'media/mic-symbolic.svg'))
+                ink: root.dictating ? Theme.tokens.error : Theme.tokens.text
+                accessibleName: root.dictating ? root.services.text('Stop recording')
+                    : root.voice?.provider ? root.services.text('Dictate a message') : root.services.text('Set up voice typing')
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: accessibleName
+                requestedEnabled: !!root.voice && (root.dictating ? root.voice.phase === 'recording'
+                    : root.voice.phase === 'idle' && !root.voice.checking)
+                onClicked: root.toggleVoice()
+            }
             PentadButton {
                 restFill: Theme.tokens.surfaceOverlay
                 objectName: 'chat-send'
-                width: (parent.width - parent.spacing) / 2
+                width: buttonRow.actionWidth
                 text: root.streaming ? root.services.text('Stop') : root.services.text('Send')
-                requestedEnabled: !!root.session && (root.streaming || composer.text.trim().length > 0)
+                requestedEnabled: !!root.session && (root.streaming || !root.dictating && composer.text.trim().length > 0)
                 onPressed: root.streaming ? root.session.stop() : root.send()
             }
             PentadButton {
                 restFill: Theme.tokens.surfaceOverlay
-                width: (parent.width - parent.spacing) / 2
+                width: buttonRow.actionWidth
                 text: root.services.text('Clear')
-                requestedEnabled: root.chatState.messages.length > 0
+                requestedEnabled: !root.dictating && root.chatState.messages.length > 0
                 onPressed: {
                     root.session.clear();
                     composer.text = '';

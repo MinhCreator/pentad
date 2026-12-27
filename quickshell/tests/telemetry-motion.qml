@@ -15,6 +15,8 @@ ShellRoot {
     property int replacedFrames: 0
     property QtObject services: QtObject {
         readonly property QtObject desktop: QtObject {
+            readonly property bool safeMode: false
+            readonly property bool preview: false
             readonly property var state: ({ kind: "ready", value: { telemetry: root.sample } })
         }
     }
@@ -45,8 +47,8 @@ ShellRoot {
 
     FloatingWindow {
         visible: true
-        implicitWidth: 360
-        implicitHeight: 300
+        implicitWidth: 480
+        implicitHeight: 620
         color: Theme.tokens.surface
         TelemetryWidget { id: bar; x: 24; y: 12; services: root.services }
         TelemetryDetails { id: details; x: 24; y: 56; width: implicitWidth; height: implicitHeight; services: root.services; value: root.sample }
@@ -96,6 +98,20 @@ ShellRoot {
                 root.sample = root.snapshot(0.7);
             } else if (step === 10) {
                 root.check("sensor-recovery-reuses-existing-gpu-slot", root.savedGpu === details.gpuDelegates.itemAt(0));
+                root.find(details, "telemetry-manage").clicked();
+            } else if (step === 11) {
+                const back = root.find(details, "storage-back");
+                root.check("manage-expands-statistics", details.managing && back && details.width >= 400 && back.activeFocus);
+                const scan = root.find(details, "storage-scan");
+                root.check("scan-ready", scan && scan.enabled);
+                if (scan) scan.clicked();
+            } else if (step === 12) {
+                const folder = root.find(details, "storage-folder");
+                root.check("scan-renders-folder", folder && folder.text.includes("Example") && folder.width <= details.width);
+                const back = root.find(details, "storage-back");
+                if (back) back.clicked();
+            } else if (step === 13) {
+                root.check("back-restores-focus", !details.managing && root.find(details, "telemetry-manage").activeFocus);
                 root.finish();
             }
         }

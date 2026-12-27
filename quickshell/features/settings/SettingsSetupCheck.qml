@@ -7,12 +7,12 @@ import "../../logic/keybinds.mjs" as Keybinds
 
 // What Pentad can do, and what of it does not work on this computer yet (services/SelfCheck.qml,
 // logic/self-check.mjs): the features that need something first, each with its fix, then the ones
-// that are ready, with the key that opens them. The welcome tour and Settings → Setup check show the
-// same list. Opening it checks again.
+// that are ready, with the key that opens them. The tour only introduces the features.
 Column {
     id: root
     required property var services
-    readonly property var check: services.selfCheck || null
+    property bool overviewOnly: false
+    readonly property var check: overviewOnly ? null : services.selfCheck || null
     readonly property var issues: check ? check.issues : []
     readonly property var rows: Rules.rows(issues, services.hotkeys ? services.hotkeys.status : null)
     readonly property var general: Rules.generalIssues(issues)

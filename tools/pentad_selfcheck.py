@@ -10,7 +10,7 @@ One JSON request line on stdin, one JSON reply line on stdout:
    "folders": {"screenshots": {"reason": "readonly", "path": "/home/user/Pictures"}},
    "deadShell": {"name": "Noctalia", "path": "~/.config/hypr/config/binds.lua"}}
 
-The features are the rows of `pentad doctor` (FEATURES in pentad_doctor.py), so both name the same
+The features are the rows of `pentad doctor --features` (FEATURES in pentad_doctor.py), so both name the same
 programs. `missing` holds only the features that lack something. With `keyboard`, the layout Hyprland
 uses now is read through hyprctl.
 

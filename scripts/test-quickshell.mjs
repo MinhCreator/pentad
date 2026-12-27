@@ -137,6 +137,20 @@ export async function main(args = process.argv.slice(2)) {
           ? ['pentad_shelf_preview.py', 'pentad_read_input.py'] : ['pentad_read_input.py'];
         await Promise.all(previewHelpers.map(name => cp(path.join(repo, 'tools', name), path.join(helpers, name))));
       }
+      if (scenario === 'telemetry-motion' || scenario === 'chat-models') {
+        const helpers = path.join(stagedConfig, 'helpers');
+        await mkdir(helpers, { recursive: true, mode: 0o700 });
+        await writeFile(path.join(helpers, 'pentad_storage.py'), `import json, sys
+data = dict(volumes=[dict(name="/", used=10, total=10, free=0)], swap=dict(total=0, free=0))
+mode = json.loads(sys.argv[1]).get("mode")
+if mode == "plan":
+    data = dict(review=dict(source=".cache/thumbnails", action="clean", size=1024, count=1))
+if mode == "scan":
+    data["caches"] = [dict(name=".cache/thumbnails", size=1024)]
+    data["folders"] = [dict(name="Example", size=1024, url="file:///example")]
+print(json.dumps(data))
+`);
+      }
       let fakeBin;
       if (scenario === 'tool-context') {
         const helpers = path.join(stagedConfig, 'helpers');
@@ -520,7 +534,7 @@ export async function main(args = process.argv.slice(2)) {
               }
             }
             if (scenario === 'chat-models') {
-              for (const suffix of ['.setup-card.png', '.setup-unreachable.png', '.custom-cloud.png', '.chat-local.png', '.translate-safe-mode.png']) {
+              for (const suffix of ['.setup-card.png', '.setup-unreachable.png', '.custom-cloud.png', '.chat-local.png', '.storage-advice.png', '.translate-safe-mode.png']) {
                 const chatCapture = capture + suffix;
                 if ((await stat(chatCapture)).size < 8) throw new Error('Empty chat capture');
                 await chmod(chatCapture, 0o600);

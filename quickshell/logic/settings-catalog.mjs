@@ -188,6 +188,9 @@ export const pages = [
           options: [opt('auto', 'Automatic'), opt('kdeconnect', 'KDE Connect'), opt('localsend', 'LocalSend'), opt('ask', 'Ask each time')],
           help: 'Files dropped on the send card in the island\'s panel go this way. Automatic sends to a paired phone in reach through KDE Connect, else opens LocalSend.' },
       ] },
+      { id: 'apps', label: 'Applications', items: [
+        { key: 'appRoutes', kind: 'text', control: 'panel', panel: 'network-apps', label: 'Application routes' },
+      ] },
     ],
   },
   {
@@ -230,22 +233,23 @@ export const pages = [
   {
     id: 'input', group: 'devices', icon: 'tabler/keyboard-symbolic.svg', label: 'Input',
     summary: 'Keyboard layouts, mouse, touchpad and gamepad',
+    tabs: [{ id: 'devices', label: 'Devices' }, { id: 'voice', label: 'Voice typing' }],
     keywords: ['gamepad', 'controller', 'joystick', 'keyboard', 'layout', 'language', 'switch', 'repeat', 'mouse', 'pointer', 'speed', 'sensitivity',
       'acceleration', 'scroll', 'natural', 'touchpad', 'tap', 'left-handed', 'num lock', 'gesture', 'gestures', 'swipe', 'three fingers'],
     sections: [
-      { id: 'keyboard', label: 'Keyboard layouts', items: [
+      { tab: 'devices', id: 'keyboard', label: 'Keyboard layouts', items: [
         { key: 'inputKeyboard', kind: 'text', control: 'panel', panel: 'input-keyboard', label: 'Keyboard layouts' },
       ] },
-      { id: 'typing', label: 'Typing', items: [
+      { tab: 'devices', id: 'typing', label: 'Typing', items: [
         { key: 'inputTyping', kind: 'text', control: 'panel', panel: 'input-typing', label: 'Typing' },
       ] },
-      { id: 'mouse', label: 'Mouse', items: [
+      { tab: 'devices', id: 'mouse', label: 'Mouse', items: [
         { key: 'inputMouse', kind: 'text', control: 'panel', panel: 'input-mouse', label: 'Mouse' },
       ] },
-      { id: 'touchpad', label: 'Touchpad', items: [
+      { tab: 'devices', id: 'touchpad', label: 'Touchpad', items: [
         { key: 'inputTouchpad', kind: 'text', control: 'panel', panel: 'input-touchpad', label: 'Touchpad' },
       ] },
-      { id: 'gamepad', label: 'Gamepad', items: [
+      { tab: 'devices', id: 'gamepad', label: 'Gamepad', items: [
         toggle('gamepadShell', 'interface', 'gamepadShell', 'Control the shell with a gamepad', true, {
           keywords: ['gamepad', 'controller', 'joystick', 'xbox', 'dualsense', 'playstation', 'big picture', 'couch', 'tv'],
           help: 'The guide button, or View and Menu held together, opens the game hub: what runs now, your games, replays and stats. Over a game, View and Menu open it. LB and RB move between tabs and surfaces, A opens, B goes back. A game or a fullscreen window keeps every other button.' }),
@@ -269,6 +273,10 @@ export const pages = [
         { key: 'gamepadLightbarColor', rare: true, kind: 'color', control: 'color', swatches: 'vivid', document: 'interface', path: 'gamepadLightbarColor',
           default: '#0A84FF', label: 'Light bar color', keywords: ['light bar', 'lightbar', 'led', 'color', 'dualsense'],
           visibleWhen: { key: 'gamepadLightbar', equals: 'custom' } },
+      ] },
+      { tab: 'voice', id: 'voice', untitled: true, label: 'Voice typing', items: [
+        { key: 'inputVoice', kind: 'text', control: 'panel', panel: 'voice-typing', label: 'Voice typing',
+          keywords: ['Handy', 'Voxtype', 'dictation', 'speech to text', 'microphone', 'chat'] },
       ] },
     ],
   },
@@ -1143,7 +1151,7 @@ export const pages = [
       { id: 'setup-notices', half: true, label: 'Notifications', items: [
         toggle('setupNotices', 'interface', 'setupNotices', 'Tell me about setup problems', true, {
           keywords: ['notification', 'problem', 'setup'],
-          help: 'One notification when another shortcut takes a Pentad key, a program is missing, Pentad cannot save to its folder or the keyboard layout changes. Each problem is told once, and never during a game.' }),
+          help: 'One notification when another shortcut takes a Pentad key, Pentad cannot save to its folder or the keyboard layout changes. Each problem is told once, and never during a game.' }),
       ] },
     ],
   },

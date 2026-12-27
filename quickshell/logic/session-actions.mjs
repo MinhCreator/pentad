@@ -68,6 +68,10 @@ export function createSessionController(ports) {
   const allowed = (action) => {
     if (!actions.includes(action)) return 'unknown-action';
     if (!ports.writable()) return 'read-only';
+    if ((action === 'reboot' || action === 'poweroff') && ports.recovery) {
+      const phase = ports.recovery();
+      if (phase && !['healthy', 'trial', 'rescue'].includes(phase)) return 'recovery';
+    }
     if (!['yes', 'challenge'].includes(ports.capabilities()[action])) return 'unavailable';
     return '';
   };

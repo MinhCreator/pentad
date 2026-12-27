@@ -106,6 +106,15 @@ class InstallPackagingTests(unittest.TestCase):
         doctor = subprocess.run([str(launcher), "doctor"], env=self.env, capture_output=True, text=True)
         self.assertIn("ok       Pentad files", doctor.stdout, doctor.stderr)
         self.assertIn("ok       Quickshell 0.3.2", doctor.stdout)
+        self.assertNotIn("Screen recording", doctor.stdout)
+        features = subprocess.run([str(launcher), "doctor", "--features"],
+                                  env=dict(self.env, DBUS_SYSTEM_BUS_ADDRESS="unix:path=/dev/null"),
+                                  capture_output=True, text=True, timeout=15, check=True)
+        self.assertIn("Screen recording", features.stdout)
+        self.assertNotIn("Pentad files", features.stdout)
+        invalid = subprocess.run([str(launcher), "doctor", "--install", "--features"], env=self.env,
+                                 capture_output=True, text=True, timeout=10)
+        self.assertEqual(invalid.returncode, 2)
         linked = self.temp / "elsewhere/pentad"
         linked.parent.mkdir()
         linked.symlink_to(launcher)

@@ -44,7 +44,8 @@ Item {
     }
     implicitWidth: row.implicitWidth
     implicitHeight: row.implicitHeight
-    visible: trayItems.length > 0
+    readonly property var links: services.networkSettings?.links || null
+    visible: trayItems.length > 0 || (!!links && links.tray)
 
     function text(source, args) { return typeof services.text === "function" ? services.text(source, args) : source; }
 
@@ -146,6 +147,35 @@ Item {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
 
+        PentadButton {
+            id: linkButton
+            visible: !!root.links && root.links.tray
+            width: Metrics.panelControl
+            controlHeight: Metrics.panelControl
+            iconSource: Qt.resolvedUrl("../../assets/icons/material/network/vpn-lock-symbolic.svg")
+            readonly property var snapshot: root.links?.status
+            readonly property bool connected: snapshot?.tail?.state === "Running"
+            readonly property bool syncError: (snapshot?.sync?.folders || []).some(folder => folder.error)
+            accessibleName: !snapshot ? "Tailscale · Syncthing"
+                : "Tailscale · " + root.services.text(connected ? "Connected" : snapshot.tail?.ok ? "Disconnected" : "Unavailable")
+                + "\nSyncthing · " + root.services.text(syncError ? "Sync error" : snapshot.sync?.ok ? "Online" : "Unavailable")
+            variant: "quiet"
+            ink: syncError ? Theme.tokens.error : connected ? Theme.tokens.accent : Theme.tokens.text
+            property var held: null
+            function sync() {
+                if (held) held.viewers--;
+                held = visible ? root.links : null;
+                if (held) held.viewers++;
+            }
+            onVisibleChanged: sync()
+            Component.onCompleted: sync()
+            Component.onDestruction: if (held) held.viewers--
+            onClicked: {
+                root.links.requestedOutput = root.outputId;
+                root.services.popups.open("right", root.outputId);
+            }
+            PentadHint { text: linkButton.accessibleName; shown: linkButton.hovered || linkButton.activeFocus }
+        }
         // Icons are kept by id: an app asking for attention does not rebuild every icon (components/KeyedRows.qml).
         KeyedRows { id: outRows; items: root.parts.out }
         Repeater {

@@ -126,6 +126,8 @@ Most of a working day is moving something from where it is to where it needs to 
 - **Ask Pentad.** Type a question in the left panel and Pentad answers with the model you chose in Settings → Models, or with a local Ollama it finds on the computer. It can find and change settings, show what uses memory and suggest stopping an app, but only through a fixed list of actions: every change can be undone, and stopping an app or restarting waits for your click. Every settings change, from any place, lands in the Activity feed with Undo. Settings → Widgets → Left panel turns the chat off and leaves only the tools.
 - **Ring and shelf at the pointer.** Hold Super+` for a round menu of your own actions around the pointer, move towards one and let go; Super+Shift+B opens the Stash as a small card at the pointer that takes a drop and hands everything back as one stack.
 - **Control center.** An editable grid of quick settings (Wi-Fi, Bluetooth, VPN, power profile, do not disturb, night light and more), brightness and volume sliders, a per-app mixer, a calendar with tasks and the notification history.
+- **Tailscale and Syncthing.** Open their shared control center panel to see peers, choose a system-wide exit node, check sync progress or pause individual folders. Enable the optional tray shortcut under **Settings → Network → Applications**. Tailscale uses the local CLI and its existing permissions. Syncthing needs its local HTTP API on loopback and a readable user configuration.
+- **Application routes.** Choose an app in **Settings → Network → Applications** and save an HTTP or SOCKS5 proxy URL without credentials, or an absolute path to a trusted WireGuard `.conf`. WireGuard requires iproute2 and a running [vopono daemon](https://github.com/jamesmcm/vopono/blob/master/USERGUIDE.md). Close existing instances first. Proxy support depends on the app. See [scope and limitations](docs/development/quickshell.md#application-routes).
 - **Live island and karaoke.** The current track in the middle of the bar, lyrics synced word by word, an audio visualizer and quick switching between players. The island also shows what needs your eye right now: a screen recording with its time (click to stop), a capture tool at work, screen sharing, the timer, running file tasks and a game waiting in the background, and for a moment a charger or a Bluetooth device connecting or the result of a capture tool.
 - **Spotlight.** Tap Super for apps, a calculator, offline emoji search in 28 languages, clipboard history and web search. With Google's 3D Noto emoji installed (`noto-fonts-emoji-3d` and `python-fonttools`), Pentad converts them so Qt can draw them, and the 3D set shows everywhere.
 - **Board and window switcher.** Super+Tab opens the Board: a card for each workspace you use with its windows, and a Play column for games. Type to find a window, drag windows between workspaces or onto the plus for a new one. To bring a window from another monitor to the Board’s current workspace, find it or right-click its preview, then choose **Move here** (Ctrl+Shift+M). Alt+Tab shows every window as a preview in its own proportions, Alt+` the windows of one app.
@@ -164,6 +166,8 @@ Most of a working day is moving something from where it is to where it needs to 
 [Latest release](https://github.com/maxxxbond/pentad/releases/latest) · [Try from a live USB (ISO and SHA-256)](https://github.com/maxxxbond/pentad/releases/latest)
 
 **Requirements:** a 64-bit (x86_64) PC with 4 GB of RAM or more, and graphics with OpenGL ES 3.0, which Hyprland draws with: Intel HD Graphics 2000, NVIDIA GeForce 8 or AMD Radeon HD 2000 and newer. Older graphics, such as Intel GMA, cannot run Hyprland. `pentad doctor` and the installer warn when they find such a card.
+
+[System Recovery](native/pentad-recovery/README.md) is an experimental, separate package for disposable Arch test systems. It is disabled by default.
 
 Pentad needs Hyprland, Quickshell 0.3.2 or newer with the Qt 5 Compatibility and Qt SVG modules, and Python 3. Everything else is optional: a missing program only turns off the feature that uses it. The Geist typeface and three wallpapers ship with Pentad.
 
@@ -213,7 +217,7 @@ pentad setup
 pentad doctor --install
 ```
 
-`pentad setup` shows the edits it is about to make and applies them after your yes: Pentad starts with Hyprland, its key bindings are loaded, and the warning goes because the config is now yours. Answer yes to "Switch to Pentad now" and the bar appears at once. `pentad doctor --install` lists what the optional features need and installs it with one `pacman` command after your yes.
+`pentad setup` shows the edits it is about to make and applies them after your yes: Pentad starts with Hyprland, its key bindings are loaded, and the warning goes because the config is now yours. Answer yes to "Switch to Pentad now" and the bar appears at once. `pentad doctor --install` offers to install missing startup requirements. Choose optional programs in **Settings → Setup check**.
 
 <details>
 <summary>The same steps by hand</summary>
@@ -263,13 +267,9 @@ Required
   ok       Quickshell 0.3.2
   ok       Hyprland
   …
-Features
-  ok       Screenshots
-  missing  Screen recording: needs wf-recorder
-  …
 ```
 
-On Arch it ends with the `pacman` command that installs whatever is missing; `pentad doctor --install` runs it for you after asking. Elsewhere it names the programs to install with your distribution's package manager.
+On Arch, `pentad doctor --install` asks before installing missing required packages. For a separate, read-only report of optional features, run `pentad doctor --features`. Missing optional programs do not affect the exit status. Manage them in **Settings → Setup check**.
 
 ### Updates
 

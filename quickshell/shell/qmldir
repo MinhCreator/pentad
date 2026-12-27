@@ -1,4 +1,5 @@
 OutputHost 1.0 OutputHost.qml
+BarStage 1.0 BarStage.qml
 BarWindow 1.0 BarWindow.qml
 EdgeBarWindow 1.0 EdgeBarWindow.qml
 EdgeSurface 1.0 EdgeSurface.qml

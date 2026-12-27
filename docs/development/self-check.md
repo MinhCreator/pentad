@@ -1,9 +1,9 @@
 # Setup check
 
-Pentad checks by itself whether its features work on this computer and says so once, with a button to fix it. The same list, in Settings → Setup check and on the welcome tour's "What Pentad can do" step, shows every feature with its key.
+Pentad checks by itself whether its features work on this computer and says so once, with a button to fix it. Settings → Setup check lists missing programs and offers installation. The welcome tour introduces features and their shortcuts without running diagnostics.
 
 - The rules and words are `logic/self-check.mjs`, the service `services/SelfCheck.qml`, the list `features/settings/SettingsSetupCheck.qml`, the helper `tools/pentad_selfcheck.py`.
-- `CAPABILITIES` in `logic/self-check.mjs` names the features: their shortcuts (`logic/hotkeys.mjs`), their rows of `pentad doctor` (`FEATURES` in `tools/pentad_doctor.py`) and the folders they save to. Add a feature there; a test checks that the names exist.
+- `CAPABILITIES` in `logic/self-check.mjs` names the features: their shortcuts (`logic/hotkeys.mjs`), their rows of `pentad doctor --features` (`FEATURES` in `tools/pentad_doctor.py`) and the folders they save to. Add a feature there; a test checks that the names exist.
 
 ## What it finds
 
@@ -21,7 +21,7 @@ Only what the person set in Pentad is compared for the layout, and a shortcut th
 ## When it speaks
 
 - The helper runs 20 seconds after start-up, again when the list opens and after a fix. Nothing polls. Shortcuts are read by Hotkeys anyway, so a key that is taken later is noticed at once.
-- Only what a person misses at once is worth a notification (`notify`); the rest waits in the list. The clips folder is told only while instant replay is on. Several new problems make one notification that opens the list.
+- Missing programs never trigger notifications. The `notify` list names shortcut conflicts to report. The clips folder is told only while instant replay is on. Several new problems make one notification that opens the list.
 - Each problem is told once. `setupSeen` in `interface.json` holds what was told, also across restarts; a problem that went away and came back is told again. What the list has shown is not told again either.
 - It waits for the welcome tour and for a game to end. `setupNotices` in `interface.json` (Settings → Setup check → Tell me about setup problems) turns the notifications off.
 - Nothing is changed or installed without a press. Preview and safe mode check nothing.

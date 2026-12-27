@@ -736,14 +736,18 @@ QtObject {
         commandFinished(requestId, { ok: false, reason: "unavailable", message: "Desktop utility could not start" });
     }
 
+    property var networkLinks: null
     function openTailscale(requestId) {
         Qt.callLater(function() {
             if (!root.tailscaleAvailable) {
                 root.commandFinished(requestId, { ok: false, reason: "unavailable", message: "Trayscale is unavailable" });
                 return;
             }
-            root.commandFinished(requestId, { ok: true, reason: "accepted", message: "" });
-            root.tailscaleEntry.execute();
+            const entry = root.tailscaleEntry;
+            root.networkLinks.launch(entry.id + ".desktop", function(reply) {
+                root.commandFinished(requestId, reply.ok ? { ok: true, reason: "accepted", message: "" } : reply);
+                if (reply.ok && reply.standard && entry) entry.execute();
+            });
         });
     }
 

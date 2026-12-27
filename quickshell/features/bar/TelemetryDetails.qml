@@ -20,8 +20,34 @@ Item {
     readonly property var grid: Layout.telemetryLayout(metricCount, width)
     readonly property int columns: grid.columns
     readonly property real cellWidth: grid.cells[0].width
-    implicitWidth: Layout.telemetryLayout(metricCount).width
-    implicitHeight: grid.height
+    property bool managing: false
+    property real availableHeight: 540
+    implicitWidth: managing ? 400 : Layout.telemetryLayout(metricCount).width
+    implicitHeight: managing ? 540 : grid.height + Metrics.space3 + manage.height
+    onAnimatedChanged: if (!animated) managing = false
+
+    PentadButton {
+        id: manage
+        objectName: "telemetry-manage"
+        visible: !root.managing
+        y: root.grid.height + Metrics.space3
+        width: parent.width
+        text: root.text("Manage")
+        onClicked: root.managing = true
+    }
+    Loader {
+        active: root.managing
+        width: parent.width
+        height: Math.min(root.height, root.availableHeight)
+        sourceComponent: StorageDetails {
+            services: root.services
+            memory: root.memory
+            onBack: {
+                root.managing = false;
+                manage.forceActiveFocus();
+            }
+        }
+    }
 
     // A slot's cell. While the card is being built a gauge can ask before the grid has a cell for it.
     function cell(slot) { return grid.cells[slot] || ({ x: 0, y: 0, width: 0 }); }
@@ -154,6 +180,7 @@ Item {
 
     Item {
         id: layout
+        visible: !root.managing
         anchors.fill: parent
         ResourceGauge {
             slot: 0

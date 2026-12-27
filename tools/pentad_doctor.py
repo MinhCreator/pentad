@@ -1131,7 +1131,8 @@ def is_arch(system_root: Path) -> bool:
     return "arch" in ids
 
 class Report:
-    def __init__(self, text: Text, color: bool):
+    def __init__(self, text: Text, color: bool, *, optional: bool = False):
+        self.optional = optional
         self.text = text
         self.color = color
         self.lines: list[str] = []
@@ -1142,7 +1143,7 @@ class Report:
     def row(self, state: str, label: str, detail: str = "") -> None:
         words = {"ok": self.text("ok"), "missing": self.text("missing"),
                  "unknown": self.text("unknown")}
-        colors = {"ok": "32", "missing": "31", "unknown": "33"}
+        colors = {"ok": "32", "missing": "33" if self.optional else "31", "unknown": "33"}
         word = f"{words[state]:<9}"
         if self.color:
             word = f"\033[{colors[state]}m{word}\033[0m"
@@ -1150,6 +1151,14 @@ class Report:
 
     def note(self, line: str) -> None:
         self.lines.append(f"  {line}")
+
+    def warnings(self, warnings: list[str]) -> None:
+        if warnings:
+            self.heading(self.text("Heads-up"))
+            for warning in warnings:
+                for line in warning.split("\n"):
+                    self.note(line)
+
 
 def describe(need: Need, arch: bool) -> str:
     package = need.arch.split()[0] if need.arch else ""  # the program's own package; the rest only come along
@@ -1160,7 +1169,6 @@ def check(root: Path, qs: str, env, system_root: Path, color: bool) -> tuple[str
     report = Report(text, color)
     arch = is_arch(system_root)
     required_packages: list[str] = []
-    optional_packages: list[str] = []
     missing_required = False
 
     def require(ok: bool | None, label: str, detail: str, package: str = "") -> None:
@@ -1200,6 +1208,31 @@ def check(root: Path, qs: str, env, system_root: Path, color: bool) -> tuple[str
     svg = any((path / "imageformats/libqsvg.so").is_file() for path in plugins) if plugins else None
     require(svg, "Qt SVG", text("module not found"), "qt6-svg")
 
+    warnings = []
+    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        warnings.append(text("This is not a Hyprland session right now; Pentad runs inside Hyprland."))
+    warnings.extend(shell_conflicts(survey(root, env, system_root), env, text))
+    warnings.extend(lock_notes(env, system_root, text))
+    warnings.extend(graphics_notes(gles_version(env), text))
+    report.warnings(warnings)
+
+    packages = list(dict.fromkeys(required_packages)) if arch else []
+    if packages:
+        report.heading(text("Install (Arch)"))
+        report.note("sudo pacman -S --needed " + " ".join(packages))
+        report.note(text("Or let pentad doctor --install run it for you."))
+    elif missing_required and not arch:
+        report.heading(text("Next"))
+        report.note(text("Install what is missing with your distribution's package manager."))
+    return "\n".join(report.lines) + "\n", 1 if missing_required else 0, packages
+
+
+def feature_report(root: Path, env, system_root: Path, color: bool) -> str:
+    text = Text.from_env(env)
+    report = Report(text, color, optional=True)
+    report.lines.append(text("Pentad doctor"))
+    arch = is_arch(system_root)
+    optional_packages: list[str] = []
     families = font_families(env)
     report.heading(text("Recommended"))
     # The runtime ships Geist and loads it itself; the system font only matters for an older or partial install.
@@ -1232,22 +1265,12 @@ def check(root: Path, qs: str, env, system_root: Path, color: bool) -> tuple[str
             if need.arch:
                 optional_packages.extend(need.arch.split())
 
-    warnings = []
-    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
-        warnings.append(text("This is not a Hyprland session right now; Pentad runs inside Hyprland."))
-    warnings.extend(shell_conflicts(survey(root, env, system_root), env, text))
-    warnings.extend(lock_notes(env, system_root, text))
-    warnings.extend(graphics_notes(gles_version(env), text))
-    warnings.extend(nvidia_notes(system_root, text))
+    warnings = nvidia_notes(system_root, text)
     warnings.extend(firewall_notes(firewall_state(env), lambda name: bool(which(name, env)), text))
     if emoji.needs_fonttools(env):
         warnings.append(text("Google's 3D emoji are installed, but Qt shows them blank until python-fonttools is installed; Pentad then converts them when it starts."))
         optional_packages.append("python-fonttools")
-    if warnings:
-        report.heading(text("Heads-up"))
-        for warning in warnings:
-            for line in warning.split("\n"):
-                report.note(line)
+    report.warnings(warnings)
 
     # Only for players: a PC without Epic's launcher never sees Secure Boot named as missing.
     if epic.status(env)["installed"]:
@@ -1258,20 +1281,11 @@ def check(root: Path, qs: str, env, system_root: Path, color: bool) -> tuple[str
         if anticheat.ready(found) is not True:
             report.note(text("Step by step: {guide}", guide=anticheat.GUIDE))
 
-    if arch and (required_packages or optional_packages):
-        report.heading(text("Install (Arch)"))
-        if required_packages:
-            report.note("sudo pacman -S --needed " + " ".join(dict.fromkeys(required_packages)))
-        if optional_packages:
-            report.note(text("For every feature: ")
-                        + "sudo pacman -S --needed " + " ".join(dict.fromkeys(optional_packages)))
-        report.note(text("Or let pentad doctor --install run it for you."))
-    elif missing_required:
-        report.heading(text("Next"))
-        report.note(text("Install what is missing with your distribution's package manager."))
-    packages = list(dict.fromkeys(required_packages)) if arch else []
-    optional = [name for name in dict.fromkeys(optional_packages) if name not in packages] if arch else []
-    return "\n".join(report.lines) + "\n", 1 if missing_required else 0, packages, optional
+    if arch and optional_packages:
+        report.heading(text("Optional packages"))
+        report.note(" ".join(dict.fromkeys(optional_packages)))
+    return "\n".join(report.lines) + "\n"
+
 
 def ask(stdin, prompt: str) -> bool:
     sys.stdout.write(prompt)
@@ -1289,7 +1303,7 @@ def install(packages: list[str], status: int, env, system_root: Path, stdin, run
         sys.stdout.write(text("pentad doctor --install uses pacman, which is for Arch Linux; install the programs named above with your distribution's package manager.") + "\n")
         return 1
     if not packages:
-        sys.stdout.write(text("Nothing to install: every package Pentad uses is already here.") + "\n")
+        sys.stdout.write(text("No required packages to install.") + "\n")
         return status
     command = (["sudo"] if os.geteuid() != 0 else []) + ["pacman", "-S", "--needed", *packages]
     shown = " ".join(command)
@@ -1299,11 +1313,6 @@ def install(packages: list[str], status: int, env, system_root: Path, stdin, run
     if runner(command) != 0:
         sys.stdout.write(text("pacman did not finish; install them later with: {command}", command=shown) + "\n")
         return 1
-    if "hyprpolkitagent" in packages:
-        enable = ["systemctl", "--user", "enable", "--now", "hyprpolkitagent"]
-        sys.stdout.write(" ".join(enable) + "\n")
-        if runner(enable) != 0:
-            sys.stdout.write(text("The polkit agent did not start; run {command} yourself.", command=" ".join(enable)) + "\n")
     sys.stdout.write(text("Done. Run pentad doctor again to see what Pentad finds now.") + "\n")
     return 0
 
@@ -1318,20 +1327,25 @@ def main(argv=None, env=None, system_root: Path = Path("/"), stdin=None, runner=
     parser = argparse.ArgumentParser(description="Check what Pentad needs on this system.")
     parser.add_argument("--root", type=Path, required=True, help="installed Pentad Quickshell root")
     parser.add_argument("--qs", default="qs", help="Quickshell executable")
-    parser.add_argument("--required-packages", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--features", action="store_true", help="show optional feature checks only")
+    mode.add_argument("--required-packages", action="store_true",
                         help="print only the missing required Arch packages, for the installer")
-    parser.add_argument("--install", action="store_true",
-                        help="on Arch, offer to install every missing package with pacman after the report")
+    mode.add_argument("--install", action="store_true",
+                        help="on Arch, offer to install missing required packages with pacman after the report")
     args = parser.parse_args(argv)
     env = os.environ if env is None else env
     color = sys.stdout.isatty() and "NO_COLOR" not in env and env.get("TERM") != "dumb"
-    output, status, packages, optional = check(args.root, args.qs, env, system_root, color)
+    if args.features:
+        sys.stdout.write(feature_report(args.root, env, system_root, color))
+        return 0
+    output, status, packages = check(args.root, args.qs, env, system_root, color)
     if args.required_packages:
         sys.stdout.write(" ".join(packages) + "\n")
         return status
     sys.stdout.write(output)
     if args.install:
-        return install(packages + optional, status, env, system_root, sys.stdin if stdin is None else stdin,
+        return install(packages, status, env, system_root, sys.stdin if stdin is None else stdin,
                        run_inherited if runner is None else runner)
     return status
 

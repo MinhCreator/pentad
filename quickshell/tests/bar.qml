@@ -7,17 +7,19 @@ import Quickshell.Wayland
 import qs.theme
 import qs.services
 import qs.features.bar
+import qs.shell
 import "../logic/i18n.mjs" as I18nLogic
 
 ShellRoot {
     id: root
     property Services nativeServices: Services { preview: true; safeMode: true }
+    property bool occupied: false
     property bool captureBaseline: false
     property QtObject fixtureHyprland: QtObject {
         readonly property var state: root.captureBaseline ? ({ kind: 'unavailable' }) : ({ kind: 'ready', value: {
             outputs: [{ id: 'preview', name: 'preview', activeWorkspaceId: '1' }],
             workspaces: Array.from({ length: 24 }, function(_, index) { var id = index + 1; return {
-                id: String(id), name: String(id), monitor: 'preview', special: false, active: id === 1, occupied: false
+                id: String(id), name: String(id), monitor: 'preview', special: false, active: id === 1, occupied: id === 1 && root.occupied
             }; }),
             focusedOutputId: 'preview', activeTitle: 'A long fixture title used to check available width', activeClass: 'fixture-app'
         } })
@@ -160,7 +162,35 @@ ShellRoot {
             id: capture
             width: 2048; height: 140
             Rectangle { anchors.fill: parent; color: Theme.tokens.surface }
-            BarFace { id: wide; y: 0; width: 2048; height: 40; horizontalInset: 16; services: root.fixtureServices; outputId: 'preview' }
+            BarStage {
+                id: stage
+                width: 2048; height: 40
+                edge: "top"
+                autoHide: false
+                gameHidden: false
+                barHidden: false
+                property bool sawEntrance: false
+                onProgressChanged: if (progress > 0 && progress < 1) sawEntrance = true
+                BarFace { id: wide; anchors.fill: parent; horizontalInset: 16; services: root.fixtureServices; outputId: 'preview' }
+            }
+            Repeater {
+                id: otherEdges
+                model: ["left", "right", "bottom"]
+                delegate: BarStage {
+                    required property string modelData
+                    edge: modelData
+                    width: edge === "bottom" ? 320 : 40
+                    height: edge === "bottom" ? 40 : 120
+                    autoHide: false
+                    gameHidden: false
+                    barHidden: false
+                    property bool moved: false
+                    onOffsetChanged: {
+                        if (progress <= 0 || progress >= 1) return;
+                        moved = edge === "bottom" ? offset.y > 0 : edge === "left" ? offset.x < 0 : offset.x > 0;
+                    }
+                }
+            }
             BarFace { id: compact; y: 80; width: 1024; height: 40; horizontalInset: 16; services: root.fixtureServices; outputId: 'preview' }
             BarFace { id: widthProbe; y: 40; opacity: 0; width: 1240; height: 40; horizontalInset: 16; workspaceHeld: true; services: root.fixtureServices; outputId: 'preview' }
             BarFace { id: privacyProbe; y: 40; opacity: 0; width: 1080; height: 40; services: root.privacyProbeServices; outputId: 'preview' }
@@ -274,7 +304,7 @@ ShellRoot {
             property real contextualFeedbackUntil: 0
             property var selected: []
             signal commandFinished(string requestId, var result)
-            readonly property var state: ({ kind: 'ready', value: {
+            property var state: ({ kind: 'ready', value: {
                 output: { id: '2', label: 'Speakers', volume: 0.5, muted: false },
                 input: null,
                 outputs: [{ id: '1', label: 'Headphones', volume: 0.3, muted: false }, { id: '2', label: 'Speakers', volume: 0.5, muted: false }],
@@ -363,6 +393,15 @@ ShellRoot {
                 interval = 100;
             } else if (step === 6) {
                 root.check('telemetry-opens-before-escape', telemetryProbe.detailsOpen);
+                const manage = root.findNamedItem(telemetryProbe.detailsPopover.contentItem, 'telemetry-manage');
+                root.pointer.mouseClick(manage, manage.width / 2, manage.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+                interval = 250;
+                step = 60;
+            } else if (step === 61) {
+                const content = telemetryProbe.detailsPopover.contentItem;
+                root.check('manage-expands-native-popup', content.width >= 400
+                    && telemetryProbe.detailsPopover.availableContentHeight >= 540 && !!root.findNamedItem(content, 'storage-back'));
+                step = 6;
                 root.fixtureServices.popups.dismissTop();
                 interval = 100;
             } else if (step === 7) {
@@ -371,7 +410,7 @@ ShellRoot {
                     telemetryProbe.capsuleItem.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
                 interval = 100;
             } else if (step === 8) {
-                root.check('telemetry-reopens-after-escape', telemetryProbe.detailsOpen);
+                root.check('telemetry-reopens-after-escape', telemetryProbe.detailsOpen && !root.findNamedItem(telemetryProbe.detailsPopover.contentItem, 'storage-back'));
                 telemetryProbe.detailsPopup.visible = false;
                 root.check('telemetry-native-dismissal-clears-open-state', !telemetryProbe.detailsOpen,
                     'Exercises the native dismissal state hook, not a compositor click-away event.');
@@ -473,7 +512,12 @@ ShellRoot {
             if (!root.ready) {
                 if (!root.clockManifest.loaded) return;
                 root.fixturePlugins.registerManifest(JSON.parse(root.clockManifest.text()), Qt.resolvedUrl('widgets/clock/'), true);
-                root.fixturePlugins.reconcile(root.nativeServices.config.documents.layout.widgets);
+                // An empty pinned-tiles placement is hidden and has no visible view.
+                const config = root.nativeServices.config;
+                config.documents = Object.assign({}, config.documents, {
+                    layout: Object.assign({}, config.documents.layout, { barTiles: ['energy'] })
+                });
+                root.fixturePlugins.reconcile(config.documents.layout.widgets);
                 root.ready = true;
                 return;
             }
@@ -506,16 +550,21 @@ ShellRoot {
                 interval = 250;
                 return;
             }
+            const activeTitle = root.findNamedItem(wide, 'active-window-title');
+            if (attempts === 6) {
+                const collapsedIcon = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-icon');
+                const collapsedFallback = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-fallback');
+                const collapsedLogo = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-logo');
+                root.interactionChecks.push({ name: 'empty-workspace-shows-collapsed-colour-logo', passed: !!collapsedIcon && String(collapsedIcon.source) === ''
+                    && !collapsedIcon.visible && !!collapsedLogo && collapsedLogo.visible && collapsedLogo.colourful
+                    && String(collapsedLogo.source).indexOf('logo-colour') >= 0 && !!collapsedFallback && !collapsedFallback.visible });
+                root.interactionChecks.push({ name: 'empty-desktop-has-no-placeholder', passed: !!activeTitle && !activeTitle.visible && activeTitle.width === 0 });
+                root.occupied = true;
+                return;
+            }
             stop();
-            var collapsedIcon = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-icon');
-            var collapsedFallback = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-fallback');
-            var collapsedLogo = root.findNamedItem(wide.workspaceSwitcher, 'collapsed-workspace-logo');
-            root.interactionChecks.push({ name: 'empty-workspace-shows-collapsed-colour-logo', passed: !!collapsedIcon && String(collapsedIcon.source) === ''
-                && !collapsedIcon.visible && !!collapsedLogo && collapsedLogo.visible && collapsedLogo.colourful
-                && String(collapsedLogo.source).indexOf('logo-colour') >= 0 && !!collapsedFallback && !collapsedFallback.visible });
             const toolsWidget = root.findNamedItem(wide, 'quick-tools-widget');
             const toolButtons = toolsWidget ? toolsWidget.buttonRepeater : null;
-            const activeTitle = root.findNamedItem(wide, 'active-window-title');
             const trayWidget = root.findNamedItem(wide, 'bar-tray-widget');
             const trayDivider = root.findNamedItem(wide, 'tray-status-divider');
             const keyboardIndicator = root.findNamedItem(wide, 'bar-keyboard-indicator');
@@ -525,6 +574,14 @@ ShellRoot {
             const clockView = systemSlot ? systemSlot.viewFor('pentad.clock') : null;
             const barX = function(item) { return item ? item.mapToItem(wide, 0, 0).x : -1; };
             const checks = [
+                { name: 'bar-enters-once-and-settles', passed: stage.y === 0 && stage.opacity === 1
+                    && stage.sawEntrance !== Theme.tokens.reducedMotion,
+                    detail: [stage.y, stage.opacity, stage.sawEntrance, Theme.tokens.reducedMotion].join(' ') },
+                { name: 'other-edges-enter-from-their-own-side', passed: [0, 1, 2].every(function(index) {
+                    const item = otherEdges.itemAt(index);
+                    return item && item.x === 0 && item.y === 0 && item.opacity === 1
+                        && item.moved !== Theme.tokens.reducedMotion;
+                }) },
                 { name: 'wide-island-physical-center', passed: Math.abs(wide.islandCenter - 1024) < 0.5 },
                 { name: 'compact-island-physical-center', passed: Math.abs(compact.islandCenter - 512) < 0.5 },
                 { name: 'constrained-title-width-stays-before-center', passed: (function() {
@@ -616,6 +673,19 @@ ShellRoot {
                     collect(indicator.menu.contentItem);
                     const opened = indicator.menu.opened;
                     const listed = options.map(option => option.text + (option.checked ? '*' : '')).join(' | ');
+                    const original = audio.state;
+                    const icon = indicator.indicator;
+                    audio.state = { kind: 'ready', value: Object.assign({}, original.value, {
+                        output: null, outputs: original.value.outputs.map(item => Object.assign({}, item, { volume: 0.8 }))
+                    }) };
+                    const held = !!icon && indicator.indicator === icon;
+                    const first = options[0];
+                    options.length = 0;
+                    collect(indicator.menu.contentItem);
+                    const stable = first && first === options[0];
+                    audio.state = original;
+                    root.interactionChecks.push({ name: 'audio-routes-survive-level-and-default-changes',
+                        passed: !!stable && held && !indicator.indicator.problem });
                     if (options.length === 2) options[0].clicked();
                     const chosen = audio.selected.join(' ');
                     input.parent.openMenu();

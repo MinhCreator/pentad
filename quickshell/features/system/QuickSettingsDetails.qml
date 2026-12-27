@@ -219,6 +219,7 @@ Item {
                 text: root.section === "network" ? (root.wifiPasswordPage ? root.services.text("Join Wi-Fi") : root.services.text("Wi-Fi"))
                     : root.section === "network-details" ? root.services.text("Network details")
                     : root.section === "bluetooth" ? "Bluetooth"
+                    : root.section === "links" ? "Tailscale · Syncthing"
                     : root.section === "vpn" ? "VPN"
                     : root.section === "lighting" ? root.services.text("Lighting")
                     : root.section === "modes" ? root.services.text("Modes")
@@ -270,7 +271,7 @@ Item {
                 id: headerAction
                 objectName: "control-center-details-toggle"
                 // The VPN page switches each connection on its own row.
-                visible: root.section !== "lighting" && root.section !== "modes" && root.section !== "energy" && root.section !== "session" && root.section !== "vpn"
+                visible: root.section !== "links" && root.section !== "lighting" && root.section !== "modes" && root.section !== "energy" && root.section !== "session" && root.section !== "vpn"
                     && root.section !== "network-details" && !root.wifiPasswordPage
                 width: visible ? implicitWidth : 0
                 height: 36
@@ -317,6 +318,12 @@ Item {
                     active: root.presented && root.section === "lighting"
                     visible: active
                     sourceComponent: LightingControls { services: root.services }
+                }
+                Loader {
+                    width: details.width
+                    active: root.presented && root.section === "links"
+                    visible: active
+                    sourceComponent: NetworkLinksView { services: root.services }
                 }
                 Loader {
                     id: networkLoader

@@ -11,6 +11,11 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "dev:fetch": "node scripts/ecosystem.mjs fetch",
+    "dev:status": "node scripts/ecosystem.mjs status",
+    "dev:check": "node scripts/ecosystem.mjs check",
+    "dev:on": "node scripts/dev-quickshell.mjs --ecosystem",
+    "dev:off": "node scripts/ecosystem.mjs off",
     "dev:qs": "node scripts/dev-quickshell.mjs",
     "start:qs": "pnpm run build:qs && scripts/pentad start --development",
     "build:qs": "node scripts/build-quickshell.mjs",

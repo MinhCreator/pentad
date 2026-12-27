@@ -20,7 +20,7 @@ ShellRoot {
     function sameBounds() {
         return JSON.stringify(before) === JSON.stringify(sidebar.threadBounds());
     }
-    Component.onCompleted: Theme.resolve({ appearance: 'dark', reducedMotion: true })
+    Component.onCompleted: Theme.resolve(Object.assign({}, Theme.config, { reducedMotion: true }))
     FloatingWindow {
         visible: true
         implicitWidth: 390
@@ -62,7 +62,7 @@ ShellRoot {
                     && Math.abs(curtain.extent - mid) <= 1 && root.sameBounds() && !stash.visible);
                 root.pointer.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
                 root.check('focused-grip-arrows-to-full', curtain.level === 2 && curtain.extent === curtain.travel && root.sameBounds());
-                const start = handle.mapToItem(sidebar, handle.width / 2, handle.height / 2);
+                const start = handle.mapToItem(sidebar, handle.width / 2, curtain.gripReserve / 2);
                 root.pointer.mousePress(sidebar, start.x, start.y, Qt.LeftButton, Qt.NoModifier, 0);
                 root.pointer.mouseMove(sidebar, start.x, start.y - mid, 5, Qt.LeftButton, Qt.NoModifier);
                 root.pointer.mouseRelease(sidebar, start.x, start.y - mid, Qt.LeftButton, Qt.NoModifier, 0);

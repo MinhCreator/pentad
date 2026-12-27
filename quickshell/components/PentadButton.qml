@@ -79,7 +79,7 @@ Button {
     Accessible.description: feedbackDescription || (pending ? "In progress" : error ? "Error" : actionPhase === "success" ? "Done" : "")
     contentItem: Item {
         // Centre icon + label as one unit even when the owner stretches this button into a row.
-        readonly property real slotX: control.stableSlot ? Math.max(0, (width - implicitWidth) / 2) : 0
+        readonly property real slotX: control.stableSlot ? Math.max(0, (control.availableWidth - label.implicitWidth - control.iconGap) / 2) : 0
         implicitWidth: control.glyph ? control.iconSize : label.implicitWidth + (control.stableSlot || control.pendingWithLabel ? control.iconGap : control.hasLeading ? leading.width + Metrics.space1 : 0)
         implicitHeight: control.glyph ? control.iconSize : label.implicitHeight
         PentadIcon {

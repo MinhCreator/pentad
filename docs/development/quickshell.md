@@ -11,9 +11,37 @@ Pages by area:
 - Features: [settings window](settings.md), [Spotlight](spotlight.md), [notifications](notifications.md), [displays](displays.md), [keyboard, mouse and touchpad](input.md), [calendars and reminders](calendars.md), [light and dark appearance](appearance.md), [screenshot editor](screenshots.md), [keybind cheatsheet](cheatsheet.md), [submap hint](submap-hint.md), [text snippets](snippets.md), [session actions and lock](session.md), [switching to Pentad](setup.md), [welcome tour](welcome.md), [setup check](self-check.md), [game mode](game-mode.md)
 - Models and helpers: [models, providers and keys](models.md), [the resident worker](worker.md)
 
+## Developing the Pentad ecosystem
+
+Run these commands in the shell checkout. Each also works as `node scripts/ecosystem.mjs <action>`
+except `dev:on`, which starts `node scripts/dev-quickshell.mjs --ecosystem`.
+
+- `pnpm dev:fetch` lists public `maxxxbond/pentad-*` repositories on GitHub. It reuses matching
+  sibling checkouts first, then clones missing repositories into the ignored `.pentad-dev/` directory.
+  Existing branches and changes stay in place. Run it again to discover new projects.
+- `pnpm dev:status` shows checkout paths, revisions and the ecosystem watcher PID. It works offline.
+- `pnpm dev:check` runs fast checks for each configured package. Add a short name (for example
+  `pnpm dev:check calendar`) to check one package. Missing projects, missing dependencies, unknown
+  check recipes and failed checks return a nonzero exit code. Checkouts must be trusted, as their
+  tests and site build run with your user permissions.
+- `pnpm dev:on` runs in the foreground. It builds the shell, switches from the installed Pentad on
+  this display and watches saves. Changes in a package run that package's checks. Changes in the
+  shell rebuild it. Restart the watcher after adding a checkout.
+- `pnpm dev:off` in another terminal or Ctrl+C restores the previous installed shell. A shell that
+  exits in the first five seconds after launch also ends ecosystem mode and triggers restoration.
+  The previous installation must have its launcher at `PREFIX/bin/pentad`. Use the same user and
+  graphical session throughout. The local shell uses the current desktop settings.
+
+Fast checks cover Node tests for Calendar, Core, Downloader and Ring, Python tests for Calendar,
+Capture, Core, Downloader, Greeter and Tools, and a temporary Astro build for Site. Install the
+site's dependencies in its checkout first. Python checks use the active Python environment and
+the checkout's source directories. Capture needs pycairo and PyGObject. GUI, real portal and
+desktop integration tests run separately. New repositories appear in status after fetching.
+Review their test entry points and add a recipe in `scripts/ecosystem.mjs` to enable checks.
+
 ## Live development
 
-From this repository, run `pnpm dev:qs` (or `scripts/pentad dev`). It selects the local Quickshell 0.3.2 binary when available, builds the current source, and starts Pentad. Saving files in `quickshell/`, `tools/`, or `LICENSES/` automatically builds and restarts Pentad after a 250 ms debounce. Builds run in a separate staging directory; a failed build leaves the running shell intact. Multiple saves during a build are queued for the next build. Runtime errors and shell logs appear in the same terminal; fixing the source and saving retries the launch.
+From this repository, run `pnpm dev:qs` (or `scripts/pentad dev`). It selects the local Quickshell 0.3.2 binary when available, builds the current source, and starts Pentad. Each successful build prints the version from the staged package and the checkout path. Saving `package.json`, `LICENSE`, `scripts/build-quickshell.mjs`, or files in `quickshell/`, `tools/`, `LICENSES/`, `packages/catalog/v1/`, `packages/theme/v1/`, or `native/drag-motion/` automatically builds and restarts Pentad after a 250 ms debounce. Builds run in a separate staging directory; a failed build leaves the running shell intact. Multiple saves during a build are queued for the next build. Runtime errors and shell logs appear in the same terminal; fixing the source and saving retries the launch.
 
 The watcher selects instances by the exact `dist/quickshell/shell.qml` config path, stops them by instance ID, and waits for their processes to exit before replacing the runtime. Other Quickshell configs keep running. Only one development watcher can own this tree at a time.
 
@@ -61,7 +89,7 @@ scripts/pentad workspace-super Super_L release --development
 scripts/pentad ping --path "/absolute/path/to/quickshell install"
 ```
 
-Without an option, the wrapper uses the runtime installed next to it, `PREFIX/share/pentad/quickshell` for a wrapper at `PREFIX/bin/pentad` (symlinks are followed), and falls back to `/usr/share/pentad/quickshell`. `doctor` reports required and optional dependencies without touching a running shell. `--path` selects that exact installation root and supports spaces. Development mode selects this repository's `dist/quickshell`. `start` checks the Quickshell 0.3.2 floor without Node.js and uses `--no-duplicate`. Safe mode gates native actions and writes. `panel <left|right|activity> <open|close|toggle>` selects a transient surface on the focused output. `cheatsheet <open|close|toggle>` shows the [keybind cheatsheet](cheatsheet.md) on the focused output. Workspace modifier requests are idempotent; `workspace-slot <1..9>` follows the existing ordinal routing and is denied in preview/safe mode. Rejected IPC responses and unknown arguments exit nonzero. The optional `defaults/hyprland-quickshell.lua` fragment shows modifier bindings; no running Hyprland config is rewritten.
+Without an option, the wrapper uses the runtime installed next to it, `PREFIX/share/pentad/quickshell` for a wrapper at `PREFIX/bin/pentad` (symlinks are followed), and falls back to `/usr/share/pentad/quickshell`. `doctor` checks startup requirements and session conflicts. `doctor --features` lists optional capabilities separately. `doctor --install` only offers missing required packages. `--path` selects that exact installation root and supports spaces. Development mode selects this repository's `dist/quickshell`. `start` checks the Quickshell 0.3.2 floor without Node.js and uses `--no-duplicate`. Safe mode gates native actions and writes. `panel <left|right|activity> <open|close|toggle>` selects a transient surface on the focused output. `cheatsheet <open|close|toggle>` shows the [keybind cheatsheet](cheatsheet.md) on the focused output. Workspace modifier requests are idempotent; `workspace-slot <1..9>` follows the existing ordinal routing and is denied in preview/safe mode. Rejected IPC responses and unknown arguments exit nonzero. The optional `defaults/hyprland-quickshell.lua` fragment shows modifier bindings; no running Hyprland config is rewritten.
 
 ## Fixture scenarios
 
@@ -136,6 +164,35 @@ NetworkManager ownership is observed through bounded read-only `busctl` probes b
 
 Lyrics lookups use bounded `curl` requests (12-second deadline, 1 MiB body limit, 64-entry cache, and ten-minute HTTP 429 backoff). CAVA is optional and shared by visible, playing consumers; missing audio analysis is unavailable rather than simulated.
 
+### Storage statistics
+
+Open **Manage** in bar telemetry or **Storage and memory** in the left chat
+panel. **Disks** groups mounts by source and lists visible Btrfs subvolume
+entries in the usual system and home `.snapshots` directories. This is a
+read-only snapshot list. **RAM** shows memory, swap and the top 15 processes
+by RSS, which includes shared pages. **Refresh** takes another sample.
+
+**Scan home folder** ranks the top 30 directories and 20 files by allocated
+bytes, skipping mounts and counting hard links once. Select a directory to
+drill down or a file to open its parent. Shared extents and snapshots can
+reduce the space recovered. The manager offers a review before clearing
+thumbnail, pip HTTP, Go build or npm download caches. It also offers moves
+of regular user-owned folders to writable local volumes under `/mnt`,
+`/media` or `/run/media`. Hidden paths, nested mounts, special files and
+links are excluded from moves. Close apps using the folder first. Each
+action requires confirmation and a fresh inventory. A move copies the
+folder, checks file content, then replaces the original with a symbolic
+link. Keep the manager open until it finishes. Moving a folder outside
+Home can exclude its contents from Home backups. Preview and safe mode
+disable the helper.
+
+In chat, **Ask AI** sends a separate report through the selected chat
+model. Remote models receive a fixed question and anonymous statistics.
+Local models can also receive a typed question and candidate folder names.
+The report stays out of normal chat history. A suggestion can select only
+numbered actions from the scan. The same local review and confirmation
+apply to manual and suggested actions.
+
 ### Live telemetry refresh regression
 
 `node scripts/test-quickshell.mjs --scenario telemetry-live --report /tmp/pentad-telemetry-live.json`
@@ -156,3 +213,13 @@ native Qt Quick Shapes with 240 ms transitions, rather than repainting Canvas
 textures. GPU models contain a stable slot count, not the changing sample array.
 The `desktop-native` fixture additionally checks five complete GPU snapshots,
 including reads slower than a simulated 250 ms polling interval, and cancellation on disable.
+
+### Application routes
+
+The Network page stores version 1 of `app-routes.json` in the Pentad config directory. It contains a boolean `tray` and a `rules` object keyed by desktop file ID including `.desktop`. Each rule has a `kind` of `proxy` or `wireguard` and a `target` URL or absolute profile path. The revision-checked store writes only on explicit edits. Removing a rule restores normal launching. A missing document means no rules and no tray shortcut. An unreadable or malformed document blocks routed launch checks until repaired.
+
+Spotlight application results, the notification fallback that starts an app and the Trayscale shortcut check the latest rules before launching. Unassigned entries keep their native launch path. Assigned entries use Quickshell's parsed command and working directory. Terminal entries are unsupported. Rules do not intercept file and URL handlers, commands, Steam shortcuts dispatched by Steam, D-Bus actions, active windows or other launchers. Quit existing instances first. Single-instance applications and sandbox launchers can delegate to processes outside the new environment.
+
+HTTP and SOCKS5 rules set the lowercase and uppercase HTTP, HTTPS and ALL proxy variables for the child. These are advisory. Proxy credentials are rejected. WireGuard uses the optional vopono daemon with a trusted custom profile and its normal kill switch. Pentad checks the child user, a distinct network namespace and an IPv4 route through an up WireGuard interface before starting the command. Failure never retries with a direct launch. This checks local routing, not peer reachability or application-level delegation. Pentad does not install a daemon, change host routes for individual apps or import private keys.
+
+The control center and optional tray indicator share a ten-second refresh while visible. The Tailscale CLI reports peers and changes the exit node for the entire device. Syncthing uses its HTTP REST API on loopback, without redirects or proxy inheritance. The helper reads the API key from the local GUI configuration (STCONFDIR, STHOMEDIR, XDG state or legacy XDG config). The key never enters QML or the routes document. HTTPS and remote GUI endpoints are unsupported. Preview and safe mode perform no requests.

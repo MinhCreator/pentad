@@ -340,28 +340,27 @@ Item {
             maximumWidth: center.x - Metrics.statusGap - left.x - x
             presentationSuppressed: !!root.services.navigation && root.services.navigation.active
             // The active window title next to the capsule belongs to the same hover zone.
-            barRegionHovered: barHover.hovered
+            // The trigger must not depend on the width it expands, even with instant motion.
+            barRegionHovered: titleHover.hovered || (barHover.hovered
                 && barHover.point.position.x >= left.x + workspaces.x - 40
-                && barHover.point.position.x <= left.x + 40 + (activeTitle.visible
-                    ? activeTitle.x + activeTitle.width : workspaces.x + workspaces.width)
+                && barHover.point.position.x <= left.x + workspaces.x + workspaces.restingWidth + 40)
             visible: root.layout.showWorkspaces && choices.length > 0
             height: root.height
         }
-        // The focused window's class and title, or the Pentad desktop when the visible workspace is
-        // empty (the workspace capsule then shows the colour mark, so the name stands alone here).
+        // The workspace mark already identifies an empty desktop.
         // Both lines elide inside the room before the centre; nothing is cut mid-glyph.
         Item {
             id: activeTitle
+            HoverHandler { id: titleHover; margin: Metrics.space2 }
             objectName: "active-window-title"
             readonly property var titleState: root.workspaceState.kind === 'ready'
                 ? Workspaces.activeTitleState(root.workspaceState.value, root.outputId) : null
-            readonly property bool desktop: !!titleState && titleState.kind === 'desktop'
             readonly property real room: Math.max(0, center.x - left.x - x - 8)
             // Room for the capsule around the text in the transparent bar.
             readonly property real pad: root.transparent ? root.platePad : 0
-            readonly property real inkWidth: desktop ? desktopIdentity.implicitWidth : Math.max(appLine.implicitWidth, titleLine.implicitWidth)
-            visible: root.layout.showActiveTitle && root.titleRoom >= root.titleMinimum && !!titleState
-            width: visible ? Math.min((desktop ? desktopIdentity.implicitWidth : 320) + 2 * pad, room) : 0
+            readonly property real inkWidth: Math.max(appLine.implicitWidth, titleLine.implicitWidth)
+            visible: root.layout.showActiveTitle && root.titleRoom >= root.titleMinimum && !!titleState && titleState.kind === 'window'
+            width: visible ? Math.min(320 + 2 * pad, room) : 0
             height: parent.height
             clip: true
             Rectangle {
@@ -377,20 +376,18 @@ Item {
             Column {
                 id: windowTitle
                 objectName: "active-window-title-text"
-                visible: !activeTitle.desktop
                 x: activeTitle.pad
-                width: parent.width - 2 * activeTitle.pad
+                width: Math.max(0, parent.width - 2 * activeTitle.pad)
                 anchors.verticalCenter: parent.verticalCenter
                 // The app line and the title touch, never overlap: at -2 the caption's descenders met the title's caps.
                 spacing: 0
-                Text { id: appLine; textFormat: Text.PlainText; width: parent.width; height: 12; text: activeTitle.titleState && !activeTitle.desktop ? activeTitle.titleState.appClass : ''; color: Theme.tokens.textMuted; font.family: root.identityFont; font.pixelSize: Metrics.textCaption; font.weight: 450; renderType: Text.NativeRendering; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-                Text { id: titleLine; textFormat: Text.PlainText; width: parent.width; height: 15; text: activeTitle.titleState && !activeTitle.desktop ? activeTitle.titleState.title : ''; color: Theme.tokens.text; font.family: root.identityFont; font.pixelSize: Metrics.textBody; font.weight: 400; renderType: Text.NativeRendering; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                Text { id: appLine; textFormat: Text.PlainText; width: parent.width; height: 12; text: activeTitle.titleState?.appClass || ''; color: Theme.tokens.textMuted; font.family: root.identityFont; font.pixelSize: Metrics.textCaption; font.weight: 450; renderType: Text.NativeRendering; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                Text { id: titleLine; textFormat: Text.PlainText; width: parent.width; height: 15; text: activeTitle.titleState?.title || ''; color: Theme.tokens.text; font.family: root.identityFont; font.pixelSize: Metrics.textBody; font.weight: 400; renderType: Text.NativeRendering; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
             }
             // A click on the name opens the app menu; at rest the title looks exactly as before.
             MouseArea {
                 objectName: "active-window-title-menu"
                 anchors.fill: parent
-                enabled: !activeTitle.desktop
                 cursorShape: Qt.PointingHandCursor
                 onClicked: appMenu.open(false)
             }
@@ -398,28 +395,6 @@ Item {
                 id: appMenu
                 services: root.services
                 anchorItem: windowTitle
-            }
-
-            Row {
-                id: desktopIdentity
-                objectName: "empty-desktop-identity"
-                visible: activeTitle.desktop
-                x: activeTitle.pad
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Metrics.space2
-                PentadText {
-                    id: desktopLabel
-                    objectName: "empty-desktop-label"
-                    wrapMode: Text.NoWrap
-                    maximumLineCount: 1
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, activeTitle.room - 2 * activeTitle.pad)
-                    text: typeof root.services.text === 'function' ? root.services.text('Pentad desktop') : 'Pentad desktop'
-                    font.family: root.identityFont
-                    font.weight: 500
-                    renderType: Text.NativeRendering
-                    elide: Text.ElideRight
-                }
             }
         }
     }
@@ -497,7 +472,7 @@ Item {
     // Keyboard stops for the parts without a control of their own, in no particular order: the bar
     // sorts every stop by position.
     BarKeyStop { cover: navigation; armed: root.keyboardActive; name: root.text('Tools panel'); onTriggered: root.sideRequested('left') }
-    BarKeyStop { cover: activeTitle; armed: root.keyboardActive && !activeTitle.desktop; name: root.text('App menu'); onTriggered: appMenu.open(true) }
+    BarKeyStop { cover: activeTitle; armed: root.keyboardActive; name: root.text('App menu'); onTriggered: appMenu.open(true) }
     // The island has stops of its own: the main island, the bubble and the light (LiveIsland).
     BarKeyStop { cover: privacy; armed: root.keyboardActive; name: privacy.hint; onTriggered: privacyMenu.open(true) }
     BarKeyStop {

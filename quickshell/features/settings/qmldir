@@ -34,6 +34,7 @@ SettingsDevicePanel 1.0 SettingsDevicePanel.qml
 SettingsSystemPanel 1.0 SettingsSystemPanel.qml
 SettingsIdlePanel 1.0 SettingsIdlePanel.qml
 SettingsNetworkPanel 1.0 SettingsNetworkPanel.qml
+SettingsAppRoutes 1.0 SettingsAppRoutes.qml
 SettingsNetworkDetails 1.0 SettingsNetworkDetails.qml
 SettingsModelTag 1.0 SettingsModelTag.qml
 SettingsTintCard 1.0 SettingsTintCard.qml
@@ -77,6 +78,7 @@ SettingsGamepad 1.0 SettingsGamepad.qml
 SettingsDisplays 1.0 SettingsDisplays.qml
 SettingsCalendars 1.0 SettingsCalendars.qml
 SettingsInputPanel 1.0 SettingsInputPanel.qml
+SettingsVoiceTyping 1.0 SettingsVoiceTyping.qml
 SettingsWidgetSources 1.0 SettingsWidgetSources.qml
 SettingsLayoutStudio 1.0 SettingsLayoutStudio.qml
 SettingsHero 1.0 SettingsHero.qml

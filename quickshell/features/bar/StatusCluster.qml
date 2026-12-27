@@ -83,7 +83,24 @@ Grid {
                 root.services.audio.contextualFeedbackUntil = Date.now() + 5000;
                 commandId = root.services.audio.setDefault(modelData, id);
             }
-            readonly property var indicator: AudioLogic.audioIndicator(modelData, device)
+            // PipeWire can briefly clear the default during discovery or a route change.
+            // Keep the slot in the grid, but only draw the missing glyph after a sustained gap.
+            property var indicator: null
+            function syncIndicator() {
+                if (device) {
+                    missing.stop();
+                    indicator = AudioLogic.audioIndicator(modelData, device);
+                } else if (!missing.running) {
+                    missing.start();
+                }
+            }
+            Timer {
+                id: missing
+                interval: Motion.mediumDuration
+                onTriggered: audioIndicator.indicator = AudioLogic.audioIndicator(audioIndicator.modelData, audioIndicator.device)
+            }
+            Component.onCompleted: syncIndicator()
+            onDeviceChanged: syncIndicator()
             implicitWidth: 24
             implicitHeight: root.vertical ? Metrics.statusIcon : Metrics.panelControl
             visible: true
@@ -95,8 +112,10 @@ Grid {
                 accessibleName: (audioIndicator.modelData === "input" ? root.text("Microphone") : root.text("Sound"))
                     + (audioIndicator.device ? " · " + audioIndicator.device.label
                         + (audioIndicator.device.muted ? " · " + root.text("Muted") : "") : "")
-                source: Qt.resolvedUrl("../../assets/icons/" + audioIndicator.indicator.icon)
-                color: audioIndicator.indicator.problem ? root.problemColor : Theme.tokens.textStrong
+                opacity: audioIndicator.indicator ? 1 : 0
+                Behavior on opacity { PentadEffectsAnimation { speed: "fast" } }
+                source: audioIndicator.indicator ? Qt.resolvedUrl("../../assets/icons/" + audioIndicator.indicator.icon) : ""
+                color: audioIndicator.indicator && audioIndicator.indicator.problem ? root.problemColor : Theme.tokens.textStrong
             }
             MouseArea {
                 id: audioMouse
@@ -230,10 +249,15 @@ Grid {
                             visible: audioIndicator.devices.length === 0
                             text: root.text("No devices")
                         }
+                        KeyedRows {
+                            id: deviceRows
+                            items: audioIndicator.devices
+                        }
                         Repeater {
-                            model: audioIndicator.devices
+                            model: deviceRows.model
                             delegate: PentadButton {
-                                required property var modelData
+                                required property string key
+                                readonly property var modelData: deviceRows.item(key) || ({ id: key, label: "" })
                                 objectName: "audio-device-option"
                                 width: menuContent.width
                                 controlHeight: 28

@@ -97,6 +97,17 @@ Item {
         detailProgress = 0;
         if (Theme.tokens.reducedMotion) renderedSection = "";
     }
+    readonly property var links: services.networkSettings?.links || null
+    function showLinks() {
+        if (presented && links && outputId && links.requestedOutput === outputId) {
+            links.requestedOutput = "";
+            openDetails("links");
+        }
+    }
+    Connections {
+        target: root.links
+        function onRequestedOutputChanged() { root.showLinks(); }
+    }
     function revealRequestedInbox() {
         if (!presented || !inboxRequested || sections.height <= 0 || notificationCenter.height <= 0) return;
         const top = notificationCenter.y;
@@ -110,9 +121,10 @@ Item {
     }
     onInboxRequestedChanged: if (inboxRequested) Qt.callLater(root.revealRequestedInbox)
     onOutputIdChanged: Qt.callLater(syncBrightness)
-    Component.onCompleted: syncBrightness()
+    Component.onCompleted: { syncBrightness(); showLinks(); }
     onPresentedChanged: if (presented) {
         sections.contentY = 0;
+        showLinks();
         if (inboxRequested) Qt.callLater(root.revealRequestedInbox);
         if (lightingRequested) Qt.callLater(root.revealLightingSetup);
     } else {
@@ -219,6 +231,12 @@ Item {
                     services: root.services
                     brightness: root.brightness
                     onDetailsRequested: function(section) { root.openDetails(section); }
+                }
+                PentadButton {
+                    width: controls.width
+                    visible: !!root.links && !quickGrid.editing
+                    text: "Tailscale · Syncthing"
+                    onClicked: root.openDetails("links")
                 }
                 DeviceBatteryList {
                     width: controls.width

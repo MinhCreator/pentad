@@ -78,7 +78,8 @@ test('missing programs become one issue per feature, with the packages to instal
     Bluetooth: [{ name: 'bluetoothctl', packages: ['bluez-utils'] }] };
   const issues = Check.findIssues(facts([altTab], hotkeyDefaults, { reply: reply({ missing }) }));
   assert.deepEqual(issues.map(issue => [issue.id, issue.notify, issue.packages]), [
-    ['programs:screenshots', true, ['grim']], ['programs:screen-text', false, ['tesseract', 'tesseract-data-eng']], ['programs:connections', false, []]]);
+    ['programs:screenshots', false, ['grim']], ['programs:screen-text', false, ['tesseract', 'tesseract-data-eng']], ['programs:connections', false, []]]);
+  assert.deepEqual(Check.decide(issues, []).notify, []);
   assert.deepEqual(Check.allPackages(issues), ['grim', 'tesseract', 'tesseract-data-eng']);
   assert.deepEqual(Check.fixes(issues[2], t), []);
   const byHand = Check.findIssues(facts([altTab], hotkeyDefaults, { reply: reply({ missing, canInstall: false }) }));
