@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import qs.components
+import "../../components"
 import qs.theme
 
 Column {
@@ -29,7 +29,18 @@ Column {
         wrapMode: Text.WordWrap
     }
 
+    PentadButton {
+        objectName: "session-restore"
+        visible: root.session.state.error === "recovery"
+        text: root.services.text("Restore System")
+        pending: !!root.session.preparingRecovery
+        onClicked: root.session.prepareRecovery()
+    }
+
     function errorText(reason) {
+        if (reason === "recovery") return root.session.recoveryFailed
+            ? services.text("Could not prepare recovery. Wait for updates to finish and try again.")
+            : services.text("Startup files are unverified. Wait for updates to finish or choose recovery for the next restart.");
         if (reason === "read-only") return services.text("Session actions are off in this mode.");
         if (reason === "unavailable" || reason === "session-unavailable")
             return services.text("This action is unavailable right now.");

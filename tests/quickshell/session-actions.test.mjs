@@ -12,6 +12,7 @@ function fixture() {
   const calls = [], completions = [], results = [];
   const controller = createSessionController({
     writable: () => values.writable,
+    recovery: () => values.phase,
     capabilities: () => values.capabilities,
     sessionId: () => values.sessionId,
     execute: (argv, done) => { calls.push(argv); completions.push(done); },
@@ -147,4 +148,19 @@ test('lock runs without a logind session id', () => {
   });
   assert.equal(controller.request('lock'), true);
   assert.deepEqual(calls[0].slice(-2), ['', '/opt/pentad/quickshell']);
+});
+
+test('recheck recovery before committing a power action, even after a hold', () => {
+  const { controller, values, calls } = fixture();
+  assert.ok(controller.request('reboot'));
+  values.phase = 'updating';
+  assert.equal(controller.confirm(), false);
+  assert.equal(controller.read().error, 'recovery');
+  assert.equal(controller.request('poweroff'), false);
+  assert.equal(controller.request('logout'), true);
+  assert.equal(calls.length, 0);
+  values.phase = 'rescue';
+  assert.ok(controller.request('reboot'));
+  assert.ok(controller.confirm());
+  assert.equal(calls.length, 1);
 });

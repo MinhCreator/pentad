@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Pentad trial boot
+ConditionPathExists=/etc/pentad-recovery.json
+After=multi-user.target graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pentad-recovery health

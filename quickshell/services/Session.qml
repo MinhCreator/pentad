@@ -31,6 +31,23 @@ QtObject {
     property int readsRemaining: 0
     signal actionFinished(string action, bool ok)
 
+    property FileView recoveryFile: FileView {
+        path: root.writable ? "/run/pentad-recovery" : ""
+        blockLoading: true
+        printErrors: false
+    }
+    function prepareRecovery() {
+        if (!writable || state.error !== "recovery" || preparingRecovery) return;
+        preparingRecovery = true;
+        launch(["pkexec", "/usr/bin/pentad-recovery", "rescue"], function(ok) {
+            preparingRecovery = false;
+            recoveryFailed = !ok;
+            if (ok) root.cancel();
+        });
+    }
+    property bool preparingRecovery: false
+    property bool recoveryFailed: false
+
     property FileView hostnameFile: FileView {
         path: root.preview ? "" : "/proc/sys/kernel/hostname"
         printErrors: false
@@ -148,6 +165,10 @@ QtObject {
     function initialize(force) {
         if (!controller) controller = Rules.createSessionController({
             writable: function() { return root.writable; },
+            recovery: function() {
+                root.recoveryFile.reload();
+                return root.recoveryFile.text().trim();
+            },
             capabilities: function() { return root.capabilities; },
             sessionId: function() { return root.sessionId; },
             root: function() { return root.shellRoot; },

@@ -1,0 +1,8 @@
+#!/bin/sh
+# The menu lives outside grub.cfg and changes independently of grub-mkconfig.
+# A previous 41_custom include may already have loaded it.
+cat <<'GRUB'
+if [ -z "$pentad_menu_loaded" -a -f $prefix/pentad.cfg ]; then
+  source $prefix/pentad.cfg
+fi
+GRUB

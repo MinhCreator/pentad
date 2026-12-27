@@ -1,0 +1,16 @@
+[Trigger]
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Trigger]
+Operation = Install
+Type = Path
+Target = usr/lib/modules/*/vmlinuz
+
+[Action]
+Description = Saving the last working system...
+When = PreTransaction
+Exec = /usr/bin/pentad-recovery pre
+AbortOnFail

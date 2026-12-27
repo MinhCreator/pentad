@@ -1,0 +1,8 @@
+[Unit]
+Description=Assess the trial system after startup
+
+[Timer]
+OnBootSec=90s
+
+[Install]
+WantedBy=timers.target
