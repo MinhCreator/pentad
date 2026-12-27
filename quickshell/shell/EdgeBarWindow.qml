@@ -200,25 +200,14 @@ PanelWindow {
     }
     Timer { id: dragReleaseTimer; interval: 600; onTriggered: window.dragAtEdge = false }
 
-    Item {
+    BarStage {
         id: stage
         width: parent.width
         height: parent.height
-        // Out over its own edge.
-        readonly property var away: BarEdge.slideOffset(BarPlace.edge, { width: window.barSize, height: window.barSize }, 0, 1 - slide.value)
-        x: away.x
-        y: away.y
-        PentadEasedValue {
-            id: slide
-            to: window.barHidden && window.autoHide && !Theme.tokens.reducedMotion ? 1 : 0
-            animated: window.autoHide
-        }
-        opacity: window.barHidden && window.autoHide && Theme.tokens.reducedMotion ? 0 : 1
-        visible: !window.gameHidden && !(window.barHidden && (slide.value >= 0.99 || opacity === 0))
-        Behavior on opacity {
-            enabled: window.autoHide
-            NumberAnimation { duration: Motion.state; easing.type: Motion.easeStandard }
-        }
+        edge: BarPlace.edge
+        autoHide: window.autoHide
+        barHidden: window.barHidden
+        gameHidden: window.gameHidden
         HoverHandler { id: stageHover; enabled: window.autoHide }
         Loader {
             id: face

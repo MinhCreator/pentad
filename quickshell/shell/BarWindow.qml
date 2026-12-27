@@ -206,25 +206,15 @@ PanelWindow {
         onTriggered: window.dragAtEdge = false
     }
     // The bar and anything hanging from it (the island's card) slide up together.
-    Item {
+    BarStage {
         id: stage
-        anchors { left: parent.left; right: parent.right }
+        width: parent.width
         height: bar.renderedHeight
-        y: slide.value
-        PentadEasedValue {
-            id: slide
-            to: window.barHidden && window.autoHide && !Theme.tokens.reducedMotion ? -bar.renderedHeight : 0
-            animated: window.autoHide
-        }
-        // Reduced motion fades in place instead of sliding.
-        opacity: window.barHidden && window.autoHide && Theme.tokens.reducedMotion ? 0 : 1
-        // Out of sight it draws nothing and does no work.
-        visible: !window.gameHidden && !(window.barHidden && (y <= -height + 0.5 || opacity === 0))
+        edge: "top"
+        autoHide: window.autoHide
+        barHidden: window.barHidden
+        gameHidden: window.gameHidden
         HoverHandler { id: stageHover; enabled: window.autoHide }
-        Behavior on opacity {
-            enabled: window.autoHide
-            NumberAnimation { duration: Motion.state; easing.type: Motion.easeStandard }
-        }
     // What opens from the centre hangs under the bar in this same window, so a shape that joins the
     // bar is one scene with it (shell/ActivityStage.qml).
     ActivityStage {

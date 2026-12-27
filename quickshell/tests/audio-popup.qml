@@ -41,13 +41,14 @@ ShellRoot {
     property QtObject fakeAudio: QtObject {
         property real contextualFeedbackUntil: 0
         property var calls: []
+        property bool connected: true
         property bool outputMuted: false
         property real outputVolume: 0.64
         property var streamVolumes: ({ s1: 0.6, s2: 0.3 })
         property var streamMutes: ({ s1: false, s2: false })
         property string retained: ""
         signal commandFinished(string requestId, var result)
-        readonly property var state: ({ kind: "ready", value: {
+        readonly property var state: !connected ? ({ kind: "unavailable" }) : ({ kind: "ready", value: {
             output: { id: "2", label: "Speakers", volume: outputVolume, muted: outputMuted },
             input: { id: "9", label: "Headset microphone", volume: 0.4, muted: false },
             outputs: [{ id: "1", label: "Headphones", volume: 0.3, muted: false },
@@ -184,6 +185,17 @@ ShellRoot {
                     && level.valueText === "40%" && !!apps && !apps.visible);
                 input.menu.close();
             } else if (step === 30) {
+                const input = root.indicator("input");
+                const before = input.indicator;
+                root.fakeAudio.connected = false;
+                root.check("transient-loss-keeps-microphone-glyph", !!before && input.indicator === before);
+            } else if (step === 34) {
+                const input = root.indicator("input");
+                root.check("missing-microphone-settles-to-neutral", !input.indicator.problem
+                    && input.indicator.icon.endsWith("/mic-off-symbolic.svg"));
+                root.fakeAudio.connected = true;
+                root.check("reconnected-microphone-restores-glyph", input.indicator.icon.endsWith("/mic-symbolic.svg"));
+            } else if (step === 35) {
                 sequence.running = false;
                 root.applyTheme(root.appearance, root.reduced);
                 console.log("PENTAD_TEST " + JSON.stringify({
