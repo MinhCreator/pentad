@@ -255,6 +255,7 @@ Item {
                 details.close("bar-handoff");
                 root.services.desktop.openResourceInspector(resource);
             }
+            availableHeight: details.availableContentHeight
         }
     }
     Accessible.name: typeof services.text === "function" ? services.text("System telemetry") : "System telemetry"

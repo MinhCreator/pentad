@@ -333,6 +333,7 @@ SettingsRow {
             readonly property bool systemPanel: ["datetime", "default-apps", "about"].indexOf(field.item.panel) >= 0
             width: parent ? parent.width : implicitWidth
             sourceComponent: field.item.panel === "idle" ? idlePanelComponent
+                : field.item.panel === "voice-typing" ? voicePanelComponent
                 : field.item.panel === "notification-apps" ? notificationAppsComponent
                 : field.item.panel === "important-notifications" ? importantComponent
                 : field.item.panel === "music-sources" ? musicSourcesComponent
@@ -378,6 +379,10 @@ SettingsRow {
     Component {
         id: idlePanelComponent
         SettingsIdlePanel { services: field.services }
+    }
+    Component {
+        id: voicePanelComponent
+        SettingsVoiceTyping { services: field.services }
     }
     Component {
         id: inputPanelComponent

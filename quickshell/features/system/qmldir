@@ -15,6 +15,7 @@ FocusPanel 1.0 FocusPanel.qml
 QuickSettingsGrid 1.0 QuickSettingsGrid.qml
 DeviceBatteryList 1.0 DeviceBatteryList.qml
 QuickSettingsDetails 1.0 QuickSettingsDetails.qml
+NetworkLinksView 1.0 NetworkLinksView.qml
 SelectorOption 1.0 SelectorOption.qml
 SignalBars 1.0 SignalBars.qml
 WifiGlyph 1.0 WifiGlyph.qml

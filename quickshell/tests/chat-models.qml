@@ -181,7 +181,11 @@ ShellRoot {
                     warmed: true,
                     loadMs: 1
                 });
-            else if (op === 'llm.chat') {
+            else if (op === 'llm.chat' && payload.messages[0].role === 'system') {
+                const answer = JSON.stringify({ advice: 'Review cache', ids: [1, 999] });
+                callbacks.onPartial({ text: answer });
+                done({ text: answer, finishReason: 'stop' });
+            } else if (op === 'llm.chat') {
                 callbacks.onPartial({
                     text: 'Hello'
                 });
@@ -281,6 +285,23 @@ ShellRoot {
             return root.fakeServices.text(source, args);
         }
     }
+    property QtObject fakeVoice: QtObject {
+        readonly property bool enabled: true
+        readonly property bool checking: false
+        readonly property string provider: 'voxtype'
+        readonly property string activeApp: provider
+        property var owner: null
+        readonly property string phase: owner ? 'recording' : 'idle'
+        signal completed(var target, string text, bool failed)
+        function refresh() {}
+        function start(target) { owner = target; }
+        function cancel(target) { if (owner === target) owner = null; }
+        function stop(target) {
+            if (owner !== target) return;
+            owner = null;
+            completed(target, 'a draft', false);
+        }
+    }
     property QtObject fakeServices: QtObject {
         readonly property bool preview: false
         readonly property bool safeMode: false
@@ -289,6 +310,7 @@ ShellRoot {
         readonly property ToolWorkspace toolWorkspace: ToolWorkspace {}
         readonly property var capabilities: root.capabilityService
         readonly property var chat: root.chatService
+        readonly property var systemSettings: ({ voice: root.fakeVoice })
         function text(source, args) {
             return root.translated ? '[' + I18nLogic.format(source, args) + ']' : I18nLogic.english.text(source, args);
         }
@@ -530,6 +552,14 @@ ShellRoot {
             const composer = findNamed(view('chat-main'), 'chat-composer');
             composer.text = 'H';
             composer.text = 'He';
+            const microphone = findNamed(view('chat-main'), 'chat-dictate');
+            const sent = requestsFor('llm.chat').length;
+            composer.cursorPosition = composer.text.length;
+            microphone.clicked();
+            check('microphone-starts-for-current-chat', fakeVoice.owner === view('chat-main') && !findNamed(view('chat-main'), 'chat-send').enabled);
+            microphone.clicked();
+            check('microphone-inserts-without-sending', composer.text === 'He a draft' && requestsFor('llm.chat').length === sent);
+            hostColumn.forceActiveFocus();
             composer.text = '';
             view('chat-main').session.send('Hello');
             return next();
@@ -593,6 +623,39 @@ ShellRoot {
         }, function () {
             const calls = requestsFor('text.translate');
             check('translate-through-capability', calls.length === 1 && calls[0].payload.text === 'Hello' && calls[0].payload.target === 'en', calls);
+            findNamed(view('chat-main'), 'chat-dictate').clicked();
+            findNamed(view('chat-main'), 'chat-storage').clicked();
+            check('leaving-composer-cancels-dictation', fakeVoice.owner === null);
+            return next();
+        }, function () {
+            const scan = findNamed(view('chat-main'), 'storage-scan');
+            if (!scan || !scan.enabled) return wait(false, 'storage-ready', () => 'no scan');
+            scan.clicked();
+            return next();
+        }, function () {
+            const ask = findNamed(view('chat-main'), 'storage-ask');
+            if (!ask || !ask.visible) return wait(false, 'storage-advice', () => 'no ask');
+            ask.clicked();
+            return next();
+        }, function () {
+            const item = findNamed(view('chat-main'), 'storage-suggestion');
+            if (!item) return wait(false, 'storage-suggestion', () => 'no suggestion');
+            check('advice-separate-from-chat', view('chat-main').chatState.messages.length === 2);
+            snapshot(findNamed(hostColumn, 'card-chat-main'), 'storage-advice');
+            return next();
+        }, function () {
+            if (captures > 0 && ticks < 40) return false;
+            const item = findNamed(view('chat-main'), 'storage-suggestion');
+            item.clicked();
+            return next();
+        }, function () {
+            const confirm = findNamed(view('chat-main'), 'storage-confirm');
+            if (!confirm || !confirm.visible) return wait(false, 'storage-review', () => 'no review');
+            check('storage-waits-for-confirmation', confirm.visible);
+            const back = findNamed(view('chat-main'), 'storage-back');
+            back.clicked();
+            back.clicked();
+            check('storage-back-resumes-chat', !view('chat-main').managingStorage);
             capabilityService.safeMode = true;
             view('translate-main').translate();
             return next();

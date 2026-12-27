@@ -103,6 +103,7 @@ QtObject {
     }
     readonly property Desktop desktop: Desktop {
         compositor: container.compositor
+        networkLinks: container.networkSettings.links
         preview: container.preview
         safeMode: container.safeMode
         screenshotController: container.screenshot
@@ -148,6 +149,7 @@ QtObject {
         calendarSources: container.calendarSources
     }
     readonly property Notifications notifications: Notifications {
+        networkLinks: container.networkSettings.links
         applicationCatalog: container.spotlight.catalog
         config: container.config
         hyprland: container.hyprland

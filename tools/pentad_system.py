@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import pentad_voice
 from pentad_idle import idle_state, set_idle_timeout
 from pentad_apps import AppsError, install_recommended_apps, recommended_apps
 
@@ -150,6 +151,8 @@ def default_apps(dirs):
 
 def handle(request, root, dirs):
     operation = request.get('operation')
+    if operation == 'voice-apps':
+        return pentad_voice.available()
     if operation == 'idle':
         return idle_state()
     if operation == 'set-idle-timeout':

@@ -7,7 +7,7 @@ A schema-driven settings window: a grouped sidebar, search, pages with sections 
 - One entry point for the settings the shell actually controls: appearance, language, bar, control center, widgets, Spotlight, notifications, screenshots, session, models, shortcuts, system.
 - Every page is described by data (the catalog); QML only displays it. Adding an item means changing the catalog, not QML.
 - Visible text is the name, the value and any significant error. Explanations go into `PentadInfoButton` (`helpText`).
-- The "Devices" group (Network, Bluetooth, Sound, Power) embeds the control center's live components and services through `panel` items, so both places share one behaviour. The "System" group adds Date & time, Default apps and About through `SettingsSystemPanel.qml` and `services.systemSettings` (`tools/pentad_system.py`: `timedatectl`, `xdg-mime`, `/proc` and `/etc/os-release`; reads run when a page opens, writes are refused in preview and safe mode). Displays and input devices are not part of it yet.
+- The "Devices" group (Network, Bluetooth, Sound, Power) embeds the control center's live components and services through `panel` items, so both places share one behaviour. The "System" group adds Date & time, Default apps and About through `SettingsSystemPanel.qml` and `services.systemSettings` (`tools/pentad_system.py`: `timedatectl`, `xdg-mime`, `/proc` and `/etc/os-release`; reads run when a page opens, writes are refused in preview and safe mode). Input groups keyboard and pointer settings under Devices and dictation under Voice typing.
 - Image search reviews each selected area even when a default or a named engine is preselected. On confirmation, the selected PNG is copied to the clipboard and one page opens per chosen site. Rows marked **Auto-upload** submit that PNG automatically; **Open only** sites receive no image from Pentad (paste manually if desired). Closing the chooser does neither. Search refuses an annotated selection rather than sending original pixels underneath an edit.
 - The "Bar tools" tab of the "Bar" page has one show switch per tool, generated from `barTools` in `bar-tools.mjs`, plus the options of image search, OCR, the colour picker, the magnifier and translation. Overnight mode is one of the switches (off by default); its own options in `layout.barTools.overnight` (end time, OpenRGB profiles, start and end commands) have no controls yet and are edited in `layout.json`, see [session](session.md#overnight-mode).
 
@@ -170,6 +170,19 @@ Every key below is validated in `parseDocument` (`logic/config.mjs`), and older 
 | `theme.savedAccents` | up to 8 `#RRGGBB` (`[]`) | the user's colours on Wallpaper & appearance, after the Pentad sage; a colour picked in the colour field joins them (`rememberAccent`) |
 | `wallpaper.tint` | `none`, `theme` (`none`) | `services/Wallpaper.qml` (`tinting`): the desktop and its monitor previews share a native Qt tint, only while `theme.palette` is `own`; raster Qt uses a cached still (ImageMagick or Pillow) |
 | `wallpaper.rotate` | `off`, `15m`, `30m`, `1h`, `3h`, `1d` (`off`) | `services/Wallpaper.qml` through `rotateSeconds` in `logic/wallpaper.mjs`: a timer calls `step('random')` on the interval, reusing the chosen transition. It is idle in preview and safe mode and while the folder has fewer than two images |
+
+## Voice typing
+
+Input → Voice typing lists Handy and Voxtype with setup guides. The system helper checks for
+`handy` and `voxtype` on PATH when the tab or a configured chat opens, and on Refresh. Installation
+takes priority over desktop hints. With both available, Use in chat changes the choice for this
+shell session. Configure a model and microphone in the chosen app first.
+
+The chat microphone opens this tab when neither command is available. Otherwise click once to
+record and again to finish. Voxtype needs a running daemon with `record start --output-file`
+support. The helper reads the result in a private temporary directory and removes it afterwards.
+Handy uses its own paste settings and needs the chat field to stay focused until the text appears.
+Closing chat during recording discards the session. Review the draft and press Send to submit it.
 
 ## Screen and sleep timers
 

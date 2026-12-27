@@ -15,6 +15,7 @@ QtObject {
     required property var config
     // services.hyprland: automatic Do not disturb follows its fullscreen and screen-sharing flags.
     property var hyprland: null
+    property var networkLinks: null
     property var applicationCatalog: []
     property bool preview: false
     property bool safeMode: false
@@ -265,6 +266,16 @@ QtObject {
                 if (fresh.id !== plan.id) return;
                 const entry = root.desktopEntry(current.desktopEntry);
                 if (!entry || entry.id !== plan.id) return;
+                if (root.networkLinks) {
+                    root.networkLinks.launch(entry.id + ".desktop", function(reply) {
+                        if (!reply.ok) return;
+                        if (reply.standard && entry) entry.execute();
+                        const state = root.state;
+                        const latest = (state.history || []).find(r => r.key === key) || (state.popups || []).find(r => r.key === key);
+                        if (latest && latest.receivedAt === received && latest.wireId === record.wireId) root.dismiss(key);
+                    });
+                    return;
+                }
                 entry.execute();
             }
             root.dismiss(key);

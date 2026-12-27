@@ -87,6 +87,7 @@ ShellRoot {
         property int revision: 0
         property var sources: []
         function refreshSources() {}
+        function refreshCommands() {}
         property var catalog: ({
             "pentad.weather": { manifest: {
                 id: "pentad.weather", name: "Weather", version: "1.0.0", apiVersion: 1, entry: "View.qml",
@@ -126,6 +127,19 @@ ShellRoot {
     }
     QtObject {
         id: fakeServices
+        readonly property QtObject selfCheck: QtObject {
+            property int requests: 0
+            property string fixing: ""
+            property string lastError: ""
+            property bool ready: true
+            property var issues: [{ id: "programs:recording", kind: "programs", capability: "recording",
+                    programs: ["wf-recorder"], packages: ["wf-recorder"] }]
+            function check(done) { requests++; done(); }
+            function markShown() {}
+            function fix(id, choice, notice) {
+                if (id === "programs:recording" && choice === "fix" && !notice) issues = [];
+            }
+        }
         property var instantReplay: null
         property var config: fakeConfig
         property var screenshot: fakeScreenshot
@@ -314,6 +328,12 @@ ShellRoot {
             services: fakeServices
             collapsed: false
         }
+        SettingsSetupCheck {
+            id: tourOverview
+            services: fakeServices
+            overviewOnly: true
+            visible: false
+        }
         SettingsPage {
             id: page
             x: sidebar.width + 1
@@ -377,6 +397,18 @@ ShellRoot {
                     reducedMotion: Quickshell.env("PENTAD_GALLERY_REDUCED_MOTION") === "1"
                 }));
                 wait(50);
+                root.check("tour-skips-optional-checks", fakeServices.selfCheck.requests === 0
+                    && !tourOverview.known && !tourOverview.packages.length && !tourOverview.broken.length);
+                controller.openPage("setup");
+                wait(150);
+                const setupList = root.findNamed(page, "setup-check");
+                const installRecording = root.findNamed(page, "setup-feature-recording-fix");
+                root.check("settings-offers-optional-recorder", fakeServices.selfCheck.requests > 0
+                    && !!installRecording && installRecording.visible && installRecording.text === "Install");
+                if (installRecording) root.click(installRecording);
+                wait(50);
+                root.check("settings-clears-resolved-program", !!setupList && !setupList.packages.length
+                    && !setupList.broken.length && fakeServices.selfCheck.issues.length === 0);
                 controller.openPage("bar");
                 wait(50);
                 root.check("open-flag", controller.open === true && controller.pageId === "bar");
@@ -515,16 +547,18 @@ ShellRoot {
                 const clockZones = clockCardAfter ? root.findNamed(clockCardAfter, "widgetZones") : null;
                 root.check("widget-card-off-shows-off-label", clockZones !== null && clockZones.text === "Off", clockZones ? clockZones.text : "none");
 
-                // Dragging a card by its grip one column to the right swaps it with its neighbour.
+                // Dragging a card by its grip to the next cell swaps it with its neighbour.
                 const firstCard = root.findNamed(page, "widgetCard_weather-main");
                 const catalog = firstCard ? firstCard.parent : null;
                 const grip = firstCard ? root.findNamed(firstCard, "dragHandle") : null;
                 root.check("catalog-card-has-grip", grip !== null && catalog !== null && typeof catalog.cardWidth === "number");
                 if (grip) {
-                    const dx = catalog.cardWidth + catalog.gap;
+                    root.scrollTo(grip);
+                    const dx = catalog.cellX(1) - catalog.cellX(0);
+                    const dy = catalog.cellY(1) - catalog.cellY(0);
                     root.pointer.mousePress(grip, grip.width / 2, grip.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
-                    root.pointer.mouseMove(grip, grip.width / 2 + dx, grip.height / 2, 0, Qt.LeftButton, Qt.NoModifier);
-                    root.pointer.mouseRelease(grip, grip.width / 2 + dx, grip.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+                    root.pointer.mouseMove(grip, grip.width / 2 + dx, grip.height / 2 + dy, 0, Qt.LeftButton, Qt.NoModifier);
+                    root.pointer.mouseRelease(grip, grip.width / 2 + dx, grip.height / 2 + dy, Qt.LeftButton, Qt.NoModifier, 0);
                 }
                 saved = root.lastSave();
                 root.check("dragging-a-card-reorders-placements", saved !== null && saved.name === "layout"
@@ -781,9 +815,23 @@ ShellRoot {
                 const heldWhileOpen = fakeNetwork.consumers;
                 const overviewTitle = root.findNamed(page, "network-overview-title");
                 const overviewSubtitle = root.findNamed(page, "network-overview-subtitle");
+                root.check("network-overview-with-vpns-reports-host-connectivity", !!overviewTitle && overviewTitle.text === "Network"
+                    && !!overviewSubtitle && overviewSubtitle.text === "Connected to the internet");
+                const multiLink = fakeNetwork.status;
+                fakeNetwork.status = Object.assign({}, multiLink, {
+                    devices: multiLink.devices.slice(0, 1), connections: multiLink.connections.slice(0, 1)
+                });
                 root.check("network-overview-names-ethernet", !!overviewTitle && overviewTitle.text === "Ethernet"
                     && !!overviewSubtitle && overviewSubtitle.text === "Connected to the internet · 1 Gbit/s · 192.168.1.20",
                     overviewSubtitle ? overviewSubtitle.text : "missing");
+                wait(150);
+                root.click(root.findNamed(page, "network-overview-details"));
+                wait(100);
+                root.check("ethernet-details-show-speed-and-address", !!root.findBy(page, item => item.label === "Speed" && item.value === "1 Gbit/s")
+                    && !!root.findBy(page, item => item.label === "IPv4" && item.value === "192.168.1.20/24"));
+                root.click(root.findNamed(page, "network-overview-details"));
+                fakeNetwork.status = multiLink;
+                wait(100);
                 root.check("network-lists-usb-bluetooth-and-vpns", root.findNamed(page, "network-entry-device:usb0") !== null
                     && root.findNamed(page, "network-bluetooth-tether-AA:BB:CC:DD:EE:FF") !== null
                     && root.findNamed(page, "network-vpn-toggle-" + fakeNetwork.uuids.office) !== null
@@ -866,21 +914,17 @@ ShellRoot {
                 root.check("bluetooth-page-starts-scan", fakeBluetooth.discovering === true, JSON.stringify(fakeBluetooth.calls));
                 const pairButton = root.findNamed(page, "settings-bluetooth-action-BB");
                 const disconnectButton = root.findNamed(page, "settings-bluetooth-action-AA");
-                // Actions are round icon buttons named for screen readers and hints, not text buttons.
+                // Action labels and accessible names describe the same operation.
                 root.check("bluetooth-rows-offer-pair-and-disconnect", pairButton !== null && pairButton.accessibleName === "Pair"
-                    && pairButton.text === "" && String(pairButton.iconSource).endsWith("/devices/add-link-symbolic.svg")
+                    && pairButton.text === "Pair"
                     && disconnectButton !== null && disconnectButton.accessibleName === "Disconnect"
-                    && String(disconnectButton.iconSource).endsWith("/devices/link-off-symbolic.svg")
+                    && disconnectButton.text === "Disconnect"
                     && root.findNamed(page, "settings-bluetooth-forget-AA") !== null && root.findNamed(page, "settings-bluetooth-forget-AA").visible
                     && root.findNamed(page, "settings-bluetooth-forget-BB").visible === false,
                     (pairButton ? pairButton.accessibleName : "none") + "/" + (disconnectButton ? disconnectButton.accessibleName : "none"));
                 // Each row leads with its device kind's icon; the connected one is lit with the accent.
-                const headsetRow = pairButton && disconnectButton ? root.findBy(page, function(candidate) {
-                    return candidate.label === "Headset" && candidate.iconSource !== undefined;
-                }) : null;
-                const speakerRow = root.findBy(page, function(candidate) {
-                    return candidate.label === "Speaker" && candidate.iconSource !== undefined;
-                });
+                const headsetRow = root.findNamed(page, "settings-bluetooth-device-AA");
+                const speakerRow = root.findNamed(page, "settings-bluetooth-device-BB");
                 root.check("bluetooth-rows-show-device-kind", headsetRow !== null && speakerRow !== null
                     && String(headsetRow.iconSource).endsWith("/devices/headset-mic-symbolic.svg")
                     && String(speakerRow.iconSource).endsWith("/devices/speaker-symbolic.svg")
@@ -891,8 +935,8 @@ ShellRoot {
                 root.check("bluetooth-pair-calls-service", fakeBluetooth.calls.indexOf("pair:BB") >= 0, JSON.stringify(fakeBluetooth.calls));
                 fakeBluetooth.commandFinished("bt-2", { ok: false, reason: "pairing-failed" });
                 wait(50);
-                const bluetoothRowError = root.findBy(page, function(candidate) {
-                    return candidate.objectName === "settings-row-error" && candidate.visible && candidate.text.indexOf("PIN") >= 0;
+                const bluetoothRowError = root.findBy(speakerRow, function(candidate) {
+                    return candidate.visible && typeof candidate.text === "string" && candidate.text.indexOf("PIN") >= 0;
                 });
                 root.check("bluetooth-failure-is-explained", bluetoothRowError !== null);
                 controller.openPage("sound");

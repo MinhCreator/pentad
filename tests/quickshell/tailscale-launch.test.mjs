@@ -28,7 +28,11 @@ function harness({ available = true, preview = false, safeMode = false } = {}) {
   const later = [];
   const service = {
     preview, safeMode, serial: 0, tailscaleAvailable: available && !preview && !safeMode,
-    tailscaleEntry: { execute: () => events.push('execute') },
+    networkLinks: { launch: (id, done) => {
+      assert.equal(id, 'trayscale.desktop');
+      done({ ok: true, standard: true });
+    } },
+    tailscaleEntry: { id: 'trayscale', execute: () => events.push('execute') },
     Qt: { callLater: fn => later.push(fn) },
   };
   service.root = service;
@@ -100,4 +104,12 @@ test('app disappearing before dispatch reports failure, retains menu, and permit
   h.click(); h.flush();
   assert.equal(h.state.tailscaleError, '');
   assert.equal(h.events.at(-1), 'execute');
+});
+
+test('a failed route never falls back to launching Trayscale directly', () => {
+  const h = harness();
+  h.service.networkLinks.launch = (_, done) => done({ ok: false, reason: 'tunnel' });
+  h.click(); h.flush();
+  assert.deepEqual(h.events, ['tailscale.open', 'tunnel']);
+  assert.equal(h.state.tailscaleError, 'Could not open Trayscale.');
 });

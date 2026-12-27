@@ -44,6 +44,10 @@ ShellRoot {
         readonly property var popups: root.services.popups
         readonly property QtObject session: QtObject {
             id: fakeSession
+            property string recoveryPhase: ""
+            property bool preparingRecovery: false
+            property bool recoveryFailed: false
+            function prepareRecovery() { recoveryPhase = "rescue"; }
             readonly property string userName: "max"
             readonly property string displayName: "Max"
             readonly property string hostName: "pentad-pc"
@@ -63,6 +67,7 @@ ShellRoot {
             function cancel() { controller.cancel(); }
             Component.onCompleted: controller = SessionRules.createSessionController({
                 writable: function() { return fakeSession.writable; },
+                recovery: function() { return fakeSession.recoveryPhase; },
                 capabilities: function() { return fakeSession.capabilities; },
                 sessionId: function() { return "fixture-session"; },
                 changed: function(next) { fakeSession.state = next; },
@@ -333,11 +338,13 @@ ShellRoot {
         const controller = services.notifications.controller;
         controller.restore({ schemaVersion: 1, dnd: false, records: records });
         Qt.callLater(function() {
-            list.contentY = Math.max(list.originY, list.originY + list.contentHeight - list.height);
+            list.forceLayout();
             const key = records[98].key;
             const groupKey = records[98].desktopEntry;
             center.setGroupExpanded(groupKey, true);
             center.setCardExpanded(key, true);
+            list.forceLayout();
+            list.positionViewAtEnd();
             scrollHeightBefore = list.contentHeight;
             stabilityCenter = center;
             stabilityList = list;
@@ -601,8 +608,8 @@ ShellRoot {
                     && grid.menuGrid.resolvedLayout.items.some(function(item) { return item.instanceId === "dnd"; }));
                 root.pointer.mouseRelease(carry, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
             } else if (root.editStep === 9) {
-                // Overnight mode and Modes stay on the shelf: the default grid lists them hidden.
-                root.check("shelf-adds-control-back", grid.hiddenTiles.map(function(tile) { return tile.key; }).join(",") === "overnight,modes"
+                // Screenshot, Overnight mode and Modes stay on the shelf: the default grid lists them hidden.
+                root.check("shelf-adds-control-back", grid.hiddenTiles.map(function(tile) { return tile.key; }).join(",") === "screenshot,overnight,modes"
                     && grid.menuGrid.resolvedLayout.items.some(function(item) { return item.instanceId === "dnd"; })
                     && grid.carryingId === "" && grid.menuGrid.draggingId === "",
                     JSON.stringify({ editing: grid.editing, hidden: grid.hiddenTiles.map(function(tile) { return tile.key; }) }));
@@ -819,13 +826,19 @@ ShellRoot {
     }
     Timer {
         id: audioOutputProbe
-        interval: 120
+        interval: Metrics.tooltipLeaveGrace + Motion.short
         onTriggered: {
             const panel = root.findNamed(bar.popup.focusItem, "right-control-center");
             const picker = root.findNamed(panel.audioControls, "control-center-details-audio-output");
+            const scroll = root.findNamed(panel, "control-center-controls-scroll");
+            if (root.revealInControls(scroll, picker)) {
+                audioOutputProbe.restart();
+                return;
+            }
             if (picker) root.pointer.mouseClick(picker, picker.width / 2, picker.height / 2,
                 Qt.LeftButton, Qt.NoModifier, 0);
-            root.check("output-picker-opens-own-selector", !!picker && panel.detailsSection === "audio-output");
+            root.check("output-picker-opens-own-selector", !!picker && panel.detailsSection === "audio-output",
+                picker ? panel.detailsSection : "missing picker");
             audioOutputCapture.start();
         }
     }
@@ -932,7 +945,7 @@ ShellRoot {
             const labels = [root.findNamed(connected, "selector-choice-label"), root.findNamed(guest, "selector-choice-label"),
                 root.findNamed(spare, "selector-choice-label"), root.findNamed(wired, "network-wired-label"),
                 root.findNamed(vpn, "network-more-label"), root.findNamed(details, "network-more-label"),
-                root.findNamed(network, "wifi-other-networks-caption"), title];
+                title];
             const glyphs = [root.findNamed(connected, "selector-leading-disc"), root.findNamed(guest, "selector-leading-disc"),
                 root.findNamed(spare, "selector-leading-disc"), root.findNamed(wired, "network-wired-glyph"),
                 root.findNamed(vpn, "network-more-glyph"), root.findNamed(details, "network-more-glyph"),
@@ -970,10 +983,10 @@ ShellRoot {
             const guest = root.findButton(network, "Pentad Guest");
             const spare = root.findButton(network, "Pentad Spare");
             const scroll = root.findNamed(panel.quickSettingsDetails, "control-center-details-scroll");
-            root.check("password-stays-below-exact-ssid-and-in-scroll-viewport",
-                !!form && !!guest && !!spare && !!scroll
-                && guest.mapToItem(network, 0, guest.height).y <= form.mapToItem(network, 0, 0).y
-                && form.mapToItem(network, 0, form.height).y <= spare.mapToItem(network, 0, 0).y
+            const target = root.findNamed(form, "wifi-action-target");
+            root.check("password-page-names-exact-ssid-and-fits-scroll-viewport",
+                !!form && !!target && target.visible && target.text === "Pentad Guest" && !!scroll
+                && panel.quickSettingsDetails.wifiPasswordPage && !guest.visible && !spare.visible
                 && form.mapToItem(scroll, 0, 0).y >= -0.5
                 && form.mapToItem(scroll, 0, form.height).y <= scroll.height + 0.5);
             const label = root.findNamed(guest, "selector-choice-label");
@@ -1123,6 +1136,21 @@ ShellRoot {
             root.check("session-error-page-has-no-confirm-step",
                 !root.findNamed(panel.quickSettingsDetails, "control-center-session-confirm")
                 && !root.findNamed(panel.quickSettingsDetails, "control-center-session-cancel"));
+            fakeSession.recoveryPhase = "updating";
+            root.check("recovery-blocks-restart", !fakeSession.request("reboot")
+                && fakeSession.state.error === "recovery" && fakeSession.commands === 1);
+            recoveryProbe.start();
+        }
+    }
+    Timer {
+        id: recoveryProbe
+        interval: 280
+        onTriggered: {
+            const panel = root.findNamed(bar.popup.focusItem, "right-control-center");
+            const button = root.findNamed(panel.quickSettingsDetails, "session-restore");
+            root.check("recovery-offers-restore-without-reboot", !!button && button.visible
+                && button.width <= button.parent.width && root.clickButton(panel.quickSettingsDetails, "session-restore")
+                && fakeSession.recoveryPhase === "rescue" && fakeSession.commands === 1);
             root.report();
         }
     }
@@ -1272,6 +1300,9 @@ ShellRoot {
                     root.check("empty-organizer-capture", saved);
                     root.testNotificationStability(function() {
                         bar.popup.sideSurfaceHeightOverride = 0;
+                        // Leave the previous hover target before the drawer grows. Its hint can cover the audio picker.
+                        const panel = root.findNamed(bar.popup.focusItem, "right-control-center");
+                        root.pointer.mouseMove(panel, 2, 2, 0, Qt.NoButton, Qt.NoModifier);
                         audioOutputProbe.start();
                     });
                 });

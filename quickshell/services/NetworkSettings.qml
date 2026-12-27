@@ -9,6 +9,7 @@ import "../logic/live-lists.mjs" as LiveLists
 QtObject {
     id: root
     required property var config
+    readonly property NetworkLinks links: NetworkLinks { config: root.config; preview: root.preview; safeMode: root.safeMode }
     property bool preview: false
     property bool safeMode: false
     // Tests answer requests here instead of the helper: function(payload, done).

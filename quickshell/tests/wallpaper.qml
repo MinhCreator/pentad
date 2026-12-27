@@ -391,6 +391,8 @@ ShellRoot {
                 allowed.indexOf(background.change) >= 0, background.change);
             root.check(root.reducedMotion ? "reduced-motion-never-shows-overlay" : "overlay-shown-for-each-shader-change",
                 root.reducedMotion ? root.overlaysShown === 0 : root.overlaysShown >= 4, "overlays=" + root.overlaysShown);
+            // Tint follows the user's palette. Sampling the image disables tint to avoid feedback.
+            fakeConfig.save("theme", Object.assign({}, fakeConfig.documents.theme, { palette: "own" }));
             root.saveWallpaper({ tint: "theme" });
         } },
         { name: "tinted-copy", timeout: 20000, until: function() {

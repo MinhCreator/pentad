@@ -59,7 +59,7 @@ Item {
     // tears down, so the release goes to the object that was acquired, not to `net`.
     property var held: null
     Component.onCompleted: {
-        held = net;
+        held = panel === "network-apps" ? null : net;
         if (held) held.acquire();
     }
     Component.onDestruction: if (held) held.release()
@@ -85,7 +85,12 @@ Item {
             : root.panel === "network-wired" ? wiredPanel
             : root.panel === "network-tethering" ? tetheringPanel
             : root.panel === "network-hotspot" ? hotspotPanel
+            : root.panel === "network-apps" ? appsPanel
             : root.panel === "network-vpn" ? vpnPanel : null
+    }
+    Component {
+        id: appsPanel
+        SettingsAppRoutes { services: root.services }
     }
 
     // A status line for an empty or unavailable list, with an optional explanation and action.

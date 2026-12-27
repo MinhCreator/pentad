@@ -15,6 +15,7 @@ QtObject {
     // installed and which is the default now (tools/pentad_apps.py).
     property var recommendedApps: null
     property var idle: null
+    readonly property VoiceTyping voice: VoiceTyping { system: root }
     property bool idleRestartRequired: false
     property string error: ""
     property int serial: 0
