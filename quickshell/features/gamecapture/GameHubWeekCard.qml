@@ -3,19 +3,20 @@ import QtQuick
 import qs.theme
 import qs.components
 import "../../logic/game-library.mjs" as Library
+import "../../logic/game-recap-palette.mjs" as RecapPalette
 
-// Last week in games as a card to keep or share (GameHubStats.qml): the hours, the game played most,
-// the week day by day and what it left behind. It is drawn at 16:9 and saved as a picture at twice
-// its size, so the same layout is what the person sees and what their friends get.
+// A finished week, drawn at a stable 16:9 canvas; the in-hub preview and saved image share
+// the same composition. No game images are fetched or embedded in this personal postcard.
 Item {
     id: card
     required property var recap
-    // services.text and services.plural of the hub.
     property var text: function (source, args) { return source; }
     property var plural: function (count, one, other) { return (count === 1 ? one : other).replace('{count}', count); }
     property var locale: Qt.locale()
     property var tokens: Theme.tokens
+    readonly property color storyInk: RecapPalette.gameRecapInks(tokens).recap
     readonly property real unit: width / 800
+    readonly property real inset: Metrics.space6 * unit
     implicitWidth: 800
     implicitHeight: 450
 
@@ -44,102 +45,148 @@ Item {
     ].concat(recap.highlights > 0 ? [{ value: String(recap.highlights), label: t('Highlights') }] : [])
      .concat(recap.latest >= 0 ? [{ value: Library.latestClock(recap.latest), label: t('Latest night') }] : [])
 
-    // A deep surface washed with the accent from one corner, like the game hub around it.
     Rectangle {
         anchors.fill: parent
         radius: Metrics.radiusLarge * card.unit
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: card.tokens.surfaceRaised }
-            GradientStop { position: 1; color: Qt.tint(card.tokens.surfaceRaised, Qt.alpha(card.tokens.accent, 0.14)) }
+        color: card.tokens.surfaceRaised
+        clip: true
+        // The angled rhythm is an original graphical accent. The actual seven-day plot is
+        // drawn separately below, so the ornament never pretends to be a measurement.
+        Item {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: parent.width * 0.39
+            height: parent.height * 0.70
+            clip: true
+            Repeater {
+                model: 6
+                delegate: Rectangle {
+                    required property int index
+                    x: parent.width * (index * 0.16 - 0.32)
+                    y: -parent.height * 0.48
+                    width: Metrics.space2 * card.unit
+                    height: parent.height * 1.65
+                    rotation: 28
+                    color: Qt.alpha(card.storyInk, 0.14 + index * 0.015)
+                    Accessible.ignored: true
+                }
+            }
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 94 * card.unit
+            radius: parent.radius
+            color: Qt.alpha(card.tokens.textStrong, 0.055)
         }
     }
 
-    // ---- the heading ----
     PentadText {
         id: heading
-        x: Metrics.space6 * card.unit
-        y: Metrics.space6 * card.unit
+        x: card.inset
+        y: card.inset
+        width: card.width - 2 * card.inset - brand.width - Metrics.space3 * card.unit
         solid: true
-        font.pixelSize: Metrics.textSection * card.unit
-        font.weight: Font.Medium
+        font.pixelSize: Metrics.textTitle * card.unit
+        font.weight: Font.DemiBold
         color: card.tokens.textStrong
         text: card.t('Week in games')
+        elide: Text.ElideRight
+        wrapMode: Text.NoWrap
     }
     PentadText {
-        anchors.left: heading.right
-        anchors.leftMargin: Metrics.space2 * card.unit
+        id: brand
+        anchors.right: parent.right
+        anchors.rightMargin: card.inset
         anchors.baseline: heading.baseline
         solid: true
         font.pixelSize: Metrics.textSection * card.unit
-        color: Qt.alpha(card.tokens.textStrong, 0.6)
-        text: '· ' + card.span()
-    }
-
-    // ---- the hours and the change ----
-    PentadText {
-        id: total
-        x: heading.x
-        y: heading.y + heading.height + Metrics.space6 * card.unit
-        solid: true
-        font.pixelSize: Metrics.textHero * card.unit
-        font.weight: Font.Bold
-        font.features: { 'tnum': 1 }
-        color: card.tokens.textStrong
-        text: card.recap ? card.duration(card.recap.total) : ''
+        font.weight: Font.DemiBold
+        color: card.tokens.textMuted
+        text: 'Pentad'
     }
     PentadText {
-        id: change
-        x: heading.x
-        anchors.top: total.bottom
-        anchors.topMargin: Metrics.space2 * card.unit
+        id: dates
+        x: card.inset
+        anchors.top: heading.bottom
+        anchors.topMargin: Metrics.space1 * card.unit
         solid: true
-        font.pixelSize: Metrics.textBody * card.unit
-        color: Qt.alpha(card.tokens.textStrong, 0.65)
-        text: card.change()
+        font.pixelSize: Metrics.textSection * card.unit
+        color: card.tokens.textMuted
+        text: card.span()
     }
 
-    // ---- the game played most ----
+    Column {
+        id: numbers
+        x: card.inset
+        y: 112 * card.unit
+        width: card.width * 0.56
+        spacing: Metrics.space2 * card.unit
+        GameHubDuration {
+            id: total
+            width: parent.width
+            numberSize: Metrics.textHero * 2.2 * card.unit
+            unitSize: Metrics.textDisplay * card.unit
+            gap: Metrics.space2 * card.unit
+            ink: card.storyInk
+            secondaryInk: card.tokens.textStrong
+            value: card.recap ? card.duration(card.recap.total) : ''
+        }
+        PentadText {
+            width: parent.width
+            solid: true
+            font.pixelSize: Metrics.textSection * card.unit
+            color: card.tokens.textMuted
+            text: card.change()
+            maximumLineCount: 2
+            elide: Text.ElideRight
+        }
+    }
     Column {
         id: topGame
-        x: heading.x
-        anchors.bottom: rule.top
-        anchors.bottomMargin: Metrics.space5 * card.unit
-        width: card.width * 0.46
+        x: card.inset
+        anchors.bottom: factsRow.top
+        anchors.bottomMargin: Metrics.space6 * card.unit
+        width: card.width * 0.55
         spacing: Metrics.space1 * card.unit
         PentadText {
+            width: parent.width
             solid: true
-            font.pixelSize: Metrics.textCaption * card.unit
-            color: Qt.alpha(card.tokens.textStrong, 0.6)
+            font.pixelSize: Metrics.textSection * card.unit
+            color: card.tokens.textMuted
             text: card.recap && card.recap.games > 1
                 ? card.plural(card.recap.games, 'Played most of {count} game', 'Played most of {count} games')
                 : card.t('Played')
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
         }
         PentadText {
             width: parent.width
             solid: true
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
-            font.pixelSize: Metrics.textTitle * card.unit
-            font.weight: Font.DemiBold
+            font.pixelSize: Metrics.textDisplay * card.unit
+            minimumPixelSize: Math.round(Metrics.textSection * card.unit)
+            fontSizeMode: Text.HorizontalFit
+            font.weight: Font.Bold
             color: card.tokens.textStrong
             text: card.recap ? card.recap.top.title : ''
         }
         PentadText {
             solid: true
-            font.pixelSize: Metrics.textCaption * card.unit
-            color: Qt.alpha(card.tokens.textStrong, 0.6)
+            font.pixelSize: Metrics.textSection * card.unit
+            color: card.storyInk
+            font.weight: Font.DemiBold
             text: card.recap ? card.t('{percent}% of the time', { percent: Math.round(card.recap.top.share * 100) }) : ''
         }
     }
 
-    // ---- the week, day by day ----
     Row {
         id: bars
         anchors.right: parent.right
-        anchors.rightMargin: Metrics.space6 * card.unit
-        y: total.y
-        width: card.width * 0.38
+        anchors.rightMargin: card.inset
+        y: 112 * card.unit
+        width: card.width * 0.31
         height: topGame.y + topGame.height - y
         spacing: Metrics.space2 * card.unit
         readonly property real peak: card.recap ? Math.max.apply(null, card.recap.days) : 0
@@ -153,74 +200,81 @@ Item {
                 height: bars.height
                 readonly property bool busiest: !!card.recap && day.index === card.recap.busiest
                 Rectangle {
+                    objectName: 'game-hub-recap-day-bar-' + day.index
                     anchors.bottom: dayName.top
                     anchors.bottomMargin: Metrics.space2 * card.unit
                     width: parent.width
-                    height: Math.max(Metrics.space1 * card.unit, (bars.peak > 0 ? day.modelData / bars.peak : 0) * (parent.height - dayName.height - Metrics.space2 * card.unit))
+                    height: Library.dayBarHeight(day.modelData, bars.peak, parent.height - dayName.height - Metrics.space2 * card.unit, Metrics.space1 * card.unit)
+                    visible: height > 0
                     radius: Metrics.radiusSmall * card.unit
-                    color: day.busiest ? card.tokens.accent : day.modelData > 0 ? Qt.alpha(card.tokens.accent, 0.45) : Qt.alpha(card.tokens.textStrong, 0.1)
+                    color: day.busiest ? card.storyInk : Qt.tint(card.tokens.surfaceRaised, Qt.alpha(card.storyInk, 0.53))
+                }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: dayName.top
+                    anchors.bottomMargin: Metrics.space2 * card.unit
+                    visible: day.modelData <= 0
+                    width: Math.min(parent.width, Metrics.space3 * card.unit)
+                    height: card.unit
+                    color: card.tokens.textMuted
                 }
                 PentadText {
                     id: dayName
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
                     solid: true
                     font.pixelSize: Metrics.textCaption * card.unit
-                    color: day.busiest ? card.tokens.textStrong : Qt.alpha(card.tokens.textStrong, 0.55)
+                    minimumPixelSize: 10
+                    fontSizeMode: Text.HorizontalFit
+                    wrapMode: Text.NoWrap
+                    color: day.busiest ? card.tokens.textStrong : card.tokens.textMuted
                     text: card.recap ? card.dateOf(Library.shiftDay(card.recap.from, day.index)).toLocaleDateString(card.locale, 'ddd') : ''
                 }
             }
         }
     }
 
-    // ---- what it left behind ----
-    Rectangle {
-        id: rule
-        x: heading.x
-        width: card.width - 2 * heading.x
-        height: Math.max(1, card.unit)
-        anchors.bottom: factsRow.top
-        anchors.bottomMargin: Metrics.space4 * card.unit
-        color: Qt.alpha(card.tokens.textStrong, 0.1)
-    }
     Row {
         id: factsRow
-        x: heading.x
+        x: card.inset
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Metrics.space6 * card.unit
-        width: rule.width
+        anchors.bottomMargin: Metrics.space5 * card.unit
+        width: card.width - 2 * card.inset
+        spacing: Metrics.space2 * card.unit
         Repeater {
             model: card.facts
             delegate: Column {
                 id: fact
                 required property var modelData
-                width: factsRow.width / Math.max(1, card.facts.length)
+                width: (factsRow.width - Math.max(0, card.facts.length - 1) * factsRow.spacing) / Math.max(1, card.facts.length)
                 spacing: Metrics.space1 * card.unit
                 PentadText {
+                    width: parent.width
                     solid: true
-                    font.pixelSize: Metrics.textTitle * card.unit
+                    font.pixelSize: Metrics.textTitle * 1.2 * card.unit
+                    minimumPixelSize: 12
+                    fontSizeMode: Text.HorizontalFit
                     font.weight: Font.DemiBold
-                    font.features: { 'tnum': 1 }
+                    font.features: ({'tnum': 1})
                     color: card.tokens.textStrong
                     text: fact.modelData.value
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
                 }
                 PentadText {
+                    width: parent.width
                     solid: true
-                    font.pixelSize: Metrics.textCaption * card.unit
-                    color: Qt.alpha(card.tokens.textStrong, 0.6)
+                    font.pixelSize: Metrics.textSection * card.unit
+                    minimumPixelSize: 10
+                    fontSizeMode: Text.HorizontalFit
+                    color: card.tokens.textMuted
                     text: fact.modelData.label
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
                 }
             }
         }
-    }
-    PentadText {
-        anchors.right: parent.right
-        anchors.rightMargin: Metrics.space6 * card.unit
-        anchors.baseline: heading.baseline
-        solid: true
-        font.pixelSize: Metrics.textCaption * card.unit
-        font.weight: Font.Medium
-        color: Qt.alpha(card.tokens.textStrong, 0.45)
-        text: 'Pentad'
     }
 }
