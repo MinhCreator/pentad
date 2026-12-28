@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml
 import Quickshell.Io
 import "../logic/voice-typing.mjs" as Voice
 
@@ -8,24 +9,60 @@ QtObject {
     required property var system
     readonly property bool enabled: !system.preview && !system.safeMode
     property var status: null
-    property string preferred: ""
+    readonly property string preferred: system.config.documents.interface?.voiceTypingProvider || "auto"
     readonly property var apps: Voice.choices(status, preferred)
-    readonly property string provider: apps[0].installed ? apps[0].id : ""
+    readonly property string provider: Voice.activeProvider(status, preferred)
+    property string preferenceRequest: ""
+    property bool actionPending: false
+    property string failure: ""
+    property string notice: ""
+    readonly property bool canChoose: enabled && phase === "idle" && !preferenceRequest
+        && !system.config.writing?.interface && !actionPending
+    property Connections settingsReceipt: Connections {
+        target: root.system.config
+        function onCommandFinished(requestId, reply) {
+            if (requestId !== root.preferenceRequest) return;
+            root.preferenceRequest = "";
+            root.failure = reply.ok === true ? "" : "save-failed";
+        }
+    }
+
+    function choose(value) {
+        if (!canChoose || !["auto", "off", "voxtype", "handy"].includes(value) || value === preferred) return;
+        failure = "";
+        preferenceRequest = system.config.save("interface", Object.assign({}, system.config.documents.interface,
+            { voiceTypingProvider: value }), undefined, { source: "settings", label: "Voice typing provider" });
+    }
+    function setup(app, action) {
+        if (!canChoose || !["voxtype", "handy"].includes(app)
+                || !["install", "configure", "start-service"].includes(action)) return;
+        failure = "";
+        notice = "";
+        actionPending = true;
+        system.request({ operation: "voice-action", provider: app, action: action }, function(reply) {
+            root.actionPending = false;
+            root.failure = reply.ok ? "" : "setup-failed";
+            root.notice = reply.ok && reply.launched ? "opened" : "";
+            root.refresh(true);
+        });
+    }
     readonly property bool checking: !!system.reading["voice-apps"]
     property string phase: "idle"
     property var owner: null
     property string activeApp: ""
     signal completed(var target, string text, bool failed)
 
-    function refresh() {
+    function refresh(fresh) {
         if (enabled)
-            system.read("voice-apps", function(reply) { root.status = reply; });
+            system.read("voice-apps", function(reply) { root.status = reply; }, fresh === true);
     }
-    function start(target) {
-        if (!enabled || phase !== "idle" || !provider || !target)
+    function start(target, testProvider) {
+        const requested = testProvider === "voxtype"
+            ? (apps.some(app => app.id === "voxtype" && app.available) ? "voxtype" : "") : provider;
+        if (!enabled || phase !== "idle" || !requested || !target || checking || actionPending)
             return;
         owner = target;
-        activeApp = provider;
+        activeApp = requested;
         phase = "starting";
         session.running = true;
     }
@@ -47,11 +84,11 @@ QtObject {
     function finish(text, failed) {
         const target = owner;
         owner = null;
+        activeApp = "";
         phase = "idle";
         if (target)
             completed(target, text, failed);
-        if (failed)
-            refresh();
+        refresh(true);
     }
     property Process session: Process {
         id: recorder

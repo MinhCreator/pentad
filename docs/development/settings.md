@@ -173,16 +173,33 @@ Every key below is validated in `parseDocument` (`logic/config.mjs`), and older 
 
 ## Voice typing
 
-Input → Voice typing lists Handy and Voxtype with setup guides. The system helper checks for
-`handy` and `voxtype` on PATH when the tab or a configured chat opens, and on Refresh. Installation
-takes priority over desktop hints. With both available, Use in chat changes the choice for this
-shell session. Configure a model and microphone in the chosen app first.
+Input → Voice typing distinguishes the chat microphone from system-wide dictation. The
+`interface.voiceTypingProvider` selection (`auto`, `handy`, `voxtype`, `off`) is saved with the
+other interface preferences. Auto chooses an available provider; an explicit choice never silently
+falls back to the other app if it is removed or busy. Off hides the chat microphone only; provider
+services and their own shortcuts are not disabled or changed.
 
-The chat microphone opens this tab when neither command is available. Otherwise click once to
-record and again to finish. Voxtype needs a running daemon with `record start --output-file`
-support. The helper reads the result in a private temporary directory and removes it afterwards.
-Handy uses its own paste settings and needs the chat field to stay focused until the text appears.
-Closing chat during recording discards the session. Review the draft and press Send to submit it.
+The system helper checks CLI flags and, for Voxtype, idle status with a running user process or
+service. These are availability hints, not proof that the provider has loaded a working model or
+that a particular microphone can capture. Where readable, provider configuration supplies the
+explicit dictation shortcut; compositor-managed shortcuts are identified as such, not guessed.
+The Configure action opens Handy or Voxtype's interactive configuration. Start daemon explicitly
+starts an existing user `voxtype.service` without enabling it at login. On Arch with an installed
+AUR helper and terminal, Install in terminal presents the fixed package and full update for
+confirmation; otherwise follow the official [Handy instructions](https://github.com/cjpais/Handy#quick-start)
+or [Voxtype installation guide](https://github.com/peteonrails/voxtype/blob/dev/docs/INSTALL.md).
+On Arch, the AUR package names are `handy-bin` and `voxtype-bin`; availability is controlled by
+the package provider, not Pentad. Pentad does not run setup on page opening, choose
+models, download anything by itself, grant input-device access, or take ownership of other apps'
+global shortcuts. Voice settings respect the provider's own audio processing and storage preferences.
+
+Click the chat microphone once to record and again to finish. With Voxtype, Pentad requests output
+to a private temporary file, inserts only a completed draft, and removes its file. The Try dictation
+card uses the same Voxtype session for a temporary, unsent preview; Handy instead uses its own
+paste settings and requires that the chat field stay focused. An installed Handy with supported
+CLI flags may still need model configuration. Closing chat/settings during recording abandons the
+Pentad draft and ends the session; review the transcript before explicitly sending it. System-wide
+voice typing is provided by the configured external app rather than a new Pentad global hotkey.
 
 ## Screen and sleep timers
 

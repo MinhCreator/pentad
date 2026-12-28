@@ -153,6 +153,8 @@ def handle(request, root, dirs):
     operation = request.get('operation')
     if operation == 'voice-apps':
         return pentad_voice.available()
+    if operation == 'voice-action':
+        return pentad_voice.action(request)
     if operation == 'idle':
         return idle_state()
     if operation == 'set-idle-timeout':
