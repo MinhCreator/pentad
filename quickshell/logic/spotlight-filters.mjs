@@ -129,3 +129,104 @@ export function filterSuggestionEntries(query) {
     ? source.slice(0, tail.index).trim() : '';
   return entries.map(e => Object.assign({}, e, { query: prefix && (e.key === key || key === 'before' || key === 'after') ? prefix + ' ' + e.example : e.example }));
 }
+
+// The guided editor uses the same grammar as power-user queries. It never needs a
+// provider, and only commits a validated operator when the person makes a choice.
+export const guidedKinds = [
+  ['pdf', 'PDF documents'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio'],
+  ['document', 'Office documents'], ['folder', 'Folders'], ['archive', 'Archives'], ['text', 'Text and code'],
+];
+export const guidedDates = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days']];
+export const guidedSizes = [['>10MB', 'Larger than 10 MB'], ['>100MB', 'Larger than 100 MB'],
+  ['>1GB', 'Larger than 1 GB'], ['<1MB', 'Smaller than 1 MB']];
+export const guidedCategories = [
+  { key:'kind', label:'File type', detail:'PDF, images, video and more', icon:'material/media/description-symbolic.svg' },
+  { key:'modified', label:'Modified', detail:'Today, yesterday or last 7 days', icon:'material/tools/schedule-symbolic.svg' },
+  { key:'size', label:'File size', detail:'Large or small files', icon:'material/tools/filter-list-symbolic.svg' },
+  { key:'in', label:'Folder', detail:'Search inside a folder', icon:'material/tools/folder-open-symbolic.svg' },
+];
+function rawTerms(text) {
+  const tokens = [];
+  let start = -1, quote = false;
+  for (let i=0; i<text.length; i++) {
+    const c = text[i];
+    if (start < 0 && !/\s/.test(c)) start = i;
+    if (c === '\\' && quote && text[i+1] === '"') { i++; continue; }
+    if (c === '"') quote = !quote;
+    if (!quote && /\s/.test(c) && start >= 0) { tokens.push(text.slice(start,i)); start=-1; }
+  }
+  if (start >= 0) tokens.push(text.slice(start));
+  return tokens;
+}
+function preferredLabel(values, value) {
+  const match = values.find(item => item[0] === value);
+  return match ? match[1] : '';
+}
+function plainGuideText(text, args) { return text.replace(/\{(\w+)\}/g, (all,key) => args && key in args ? args[key] : all); }
+export function localFilterLabel(raw, tr = plainGuideText) {
+  const p = parseFileQuery(raw);
+  if (!p.ok || p.filters.length !== 1) return raw;
+  const f = p.filters[0];
+  const value = tokenize(raw).tokens[0].replace(/^-?[\w-]+:/,'');
+  let label = '';
+  if (f.key === 'kind') label = tr(preferredLabel(guidedKinds,f.value) || value);
+  else if (f.key === 'modified') {
+    const key = tokenize(raw).tokens[0].replace(/^-/,'').split(':')[0].toLowerCase();
+    label = tr(key === 'before' ? 'Before {value}' : key === 'after' ? 'On or after {value}'
+      : preferredLabel(guidedDates,value.toLowerCase()) || 'Modified: {value}', { value });
+  }
+  else if (f.key === 'size') label = tr(preferredLabel(guidedSizes,value.toUpperCase()) || 'Size: {value}', { value });
+  else if (f.key === 'in') label = tr('In {folder}', { folder: f.value });
+  else if (f.key === 'ext') label = tr('Extensions: {value}', {value:f.value.join(', ')});
+  else if (f.key === 'name') label = tr('Name: {value}', {value:f.value});
+  else label = String(f.value);
+  return f.negate ? tr('Exclude {value}', {value:label}) : label;
+}
+export function splitGuidedQuery(query) {
+  const parsed = parseFileQuery(query);
+  if (!parsed.ok) return { text: query.trim(), filters: [] };
+  const filters = [], words = [];
+  for (const raw of rawTerms(query.trim())) {
+    const item = parseFileQuery(raw);
+    if (item.ok && item.filters.length === 1 && (item.filters[0].key !== 'term' || item.filters[0].negate))
+      filters.push({ raw, key:item.filters[0].key, negate:item.filters[0].negate });
+    else words.push(raw);
+  }
+  return {text:words.join(' '), filters};
+}
+export function composeGuidedQuery(text, filters) {
+  return filters.map(item=>item.raw).concat([text.trim()]).filter(Boolean).join(' ');
+}
+export function createGuidedFilter(key, value) {
+  // Folder paths with spaces must survive parsing as one value. Disallow controls,
+  // absolute paths and traversal at the same validation boundary as typed filters.
+  if (!guidedCategories.some(category=>category.key===key) || typeof value !== 'string' || value.length > 192) return null;
+  const raw = key + ':' + (key === 'in' ? '"' + value.replace(/"/g,'\\"') + '"' : value);
+  const parsed = parseFileQuery(raw);
+  if (!parsed.ok || parsed.filters.length !== 1) return null;
+  return {raw, key:parsed.filters[0].key, negate:false};
+}
+export function validGuidedQuery(text, filters) {
+  const composed = composeGuidedQuery(text, filters);
+  return composed.length <= MAX_FILTER_QUERY && (!filters.length || parseFileQuery(composed).ok === true);
+}
+export function replaceGuidedFilter(filters, filter) {
+  if (!filter) return filters;
+  return filters.filter(item => item.key !== filter.key || item.negate).concat([filter]);
+}
+export function guideChoices(stage, active, tr = plainGuideText, folders = []) {
+  if (stage === 'root') {
+    const rows = guidedCategories.map(item=>Object.assign({}, item,{ title:tr(item.label), detail:tr(item.detail), action:'category' }));
+    active.forEach((item,index)=>rows.push({key:item.key,title:localFilterLabel(item.raw,tr),
+      detail:tr('Remove filter'),action:'remove',index,icon:'material/tools/remove-symbolic.svg'}));
+    return rows;
+  }
+  if (stage === 'loading-folders' || stage === 'custom') return [];
+  const values = stage === 'kind' ? guidedKinds : stage === 'modified' ? guidedDates : stage === 'size' ? guidedSizes
+    : stage === 'in' && Array.isArray(folders) ? folders.filter(folder=>createGuidedFilter('in',folder)).slice(0,40).map(folder=>[folder,folder]) : [];
+  const group = guidedCategories.find(cat=>cat.key===stage);
+  const rows = values.map(pair=>({key:stage,value:pair[0],title:stage==='in' ? pair[1] : tr(pair[1]),action:'value',icon:group.icon}));
+  if (stage === 'in') rows.push({title:tr('Other folder…'),action:'custom',icon:group.icon});
+  rows.push({title:tr('All filters'),action:'back',icon:'material/tools/filter-list-symbolic.svg'});
+  return rows;
+}

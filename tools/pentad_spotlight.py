@@ -254,6 +254,35 @@ def under(path, parent):
     return path == parent or path.startswith(parent.rstrip('/') + '/')
 
 
+def visible_home_folders(home, limit=40):
+    """Offer real, visible first-level folders; localized names stay unchanged."""
+    home = os.path.abspath(home)
+    blocked = advanced_mounts()
+    if any(under(home, point) for point in blocked):
+        return []
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    result = []
+    fd = os.open(home, flags)
+    try:
+        with os.scandir(fd) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 10000:
+                    break
+                name = entry.name
+                if name.startswith('.') or name in ADVANCED_SKIP or any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or len(name) > 192:
+                    continue
+                if any(under(home + '/' + name, point) for point in blocked):
+                    continue
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        result.append(name)
+                except OSError:
+                    continue
+    finally:
+        os.close(fd)
+    return sorted(result, key=lambda value: (value.casefold(), value))[:limit]
+
+
 def advanced_filter_spec(filters):
     if not isinstance(filters, list) or not 1 <= len(filters) <= 16:
         raise ValueError('Invalid file filters')
@@ -529,6 +558,8 @@ def handle(request, state_root, emoji_path, cache=None):
             except (ValueError, OSError, subprocess.SubprocessError):
                 pass
         return dict(ok=True, layouts=layouts)
+    if operation == 'folder-choices':
+        return dict(ok=True, folders=visible_home_folders(Path.home()))
     if operation == 'files-advanced':
         return advanced_find_files(request.get('filters'), Path.home())
     if operation == 'files':

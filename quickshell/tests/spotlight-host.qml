@@ -69,6 +69,7 @@ ShellRoot {
         function showActions() { page = page === 'actions' ? 'results' : 'actions'; }
         function showDetails() { page = 'details'; }
         function activate(index) { return false; }
+        function requestGuideFolders(done) { done(['Dokumente','My Projects','Pictures']); }
         function appWindowsFor(result) { return []; }
         function switchToWindow(result, address) { return false; }
         function move(delta) {
@@ -276,6 +277,47 @@ ShellRoot {
                 root.keys.keyClick(Qt.Key_Space, Qt.NoModifier, 0);
                 root.keys.keyClick(Qt.Key_Space, Qt.NoModifier, 0);
                 root.check('spotlight-second-space-closes-preview', fixtureSpotlight.page === 'results');
+                fixtureSpotlight.query = 'report';
+                host.search.forceActiveFocus();
+                root.phase = 11; step.restart();
+            } else if (root.phase === 11) {
+                const control = root.find(host.contentItem, 'spotlight-filter-control');
+                root.check('guided-filter-control-discoverable', !!control && control.visible);
+                root.keys.keyClick(Qt.Key_F, Qt.ControlModifier, 0);
+                root.check('guided-filter-open-keeps-text', host.guideStage === 'root' && fixtureSpotlight.query === 'report');
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('guided-file-types', host.guideStage === 'kind');
+                root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('guided-file-filter-plain-text', fixtureSpotlight.query === 'kind:image report' && host.search.text === 'report'
+                    && host.guideTokens.length === 1 && host.guideTokens[0].raw === 'kind:image');
+                root.phase = 12; step.restart();
+            } else if (root.phase === 12) {
+                root.keys.keyClick(Qt.Key_F, Qt.ControlModifier, 0);
+                root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('guided-filters-combine', fixtureSpotlight.query === 'kind:image modified:week report' && host.guideTokens.length === 2);
+                root.keys.keyClick(Qt.Key_F, Qt.ControlModifier, 0);
+                root.keys.keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
+                root.check('guide-escape-keeps-spotlight-and-filters', !host.guideOpen && fixtureSpotlight.visible && host.guideTokens.length === 2);
+                // The active chips are independently removable. Keyboard users can remove any filter
+                // from the guide root; Backspace with an empty search removes the last one.
+                root.keys.keyClick(Qt.Key_F, Qt.ControlModifier, 0);
+                for (let i=0; i<4; i++) root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('guided-remove-single-filter', fixtureSpotlight.query === 'modified:week report' && host.guideTokens.length === 1);
+                root.phase = 13; step.restart();
+            } else if (root.phase === 13) {
+                root.keys.keyClick(Qt.Key_A, Qt.ControlModifier, 0);
+                root.keys.keyClick(Qt.Key_Backspace, Qt.NoModifier, 0);
+                root.check('guided-clear-search-text-keeps-local-filter', fixtureSpotlight.query === 'modified:week');
+                root.keys.keyClick(Qt.Key_Backspace, Qt.NoModifier, 0);
+                root.check('guided-backspace-clears-last-filter', fixtureSpotlight.query === '' && host.guideTokens.length === 0);
+                fixtureSpotlight.query = 'kind:pdf';
+                root.check('expert-syntax-still-visible', host.search.text === 'kind:pdf');
                 root.finish();
             } else {
                 const heading = root.find(host.contentItem, 'spotlight-tile-heading');

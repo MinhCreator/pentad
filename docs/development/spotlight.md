@@ -41,6 +41,7 @@ Surfaces use Pentad theme tokens and Geist, without outlines or accent fills. Th
 | Tab, Ctrl+K, right-click result, ⋯ | Open the actions menu |
 | ← / → (home) | Walk the home tiles |
 | Ctrl+Space | Open selected result details |
+| Ctrl+F | Open or close the file filter guide; ↑↓ / Tab choose a category or value |
 | Ctrl+Shift+P | Pin/unpin an application |
 | Ctrl+C | Copy a supported result when no input or preview text is selected |
 | Ctrl+Delete | Delete selected clipboard entry |
@@ -54,7 +55,9 @@ Clipboard requires `cliphist` and `wl-copy`, with a clipboard watcher configured
 
 ## Local file filters and assistant
 
-Type **/** (or pick the Filters chip) to browse examples using arrow keys and Enter. Incomplete filters such as `kind:` suggest valid values. Selecting an example fills the field; it does not open a file automatically.
+For everyday use, click **Filters** beside the search field or press **Ctrl+F**. Choose a file type, modification time, size, or a real folder from your home directory (including localized folder names). Choose a different folder by typing its relative path. The current filter appears as a plain-language chip, and the query field remains ordinary text. Add more filters to combine them. Click an active chip to remove only that filter, or use the Remove filter rows in the guide; with an empty field, Backspace removes the last filter. Escape closes the guide without closing Spotlight or applying a change.
+
+For power users, type **/** to browse syntax examples using arrow keys and Enter. Incomplete filters such as `kind:` suggest valid values. Selecting an example fills the field; it does not open a file automatically.
 
 | Filter | Example |
 | --- | --- |

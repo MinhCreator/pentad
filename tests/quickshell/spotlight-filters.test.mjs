@@ -62,3 +62,40 @@ test('assistant entry is optional and an unsent local draft action ranked last',
     const web = {id:'web',category:'web',score:-100};
     assert.equal(rankResults([row,web],emptyHistory(),false).at(-1).category,'assistant');
 });
+
+import { createGuidedFilter, splitGuidedQuery, composeGuidedQuery, replaceGuidedFilter, guideChoices, localFilterLabel, validGuidedQuery } from '../../quickshell/logic/spotlight-filters.mjs';
+test('guided filters compose the same local-only query; choices combine and replace by key', () => {
+    const pdf = createGuidedFilter('kind','pdf'), week = createGuidedFilter('modified','week');
+    let filters = replaceGuidedFilter([],pdf);
+    filters = replaceGuidedFilter(filters,week);
+    const q=composeGuidedQuery('report',filters);
+    assert.equal(q,'kind:pdf modified:week report');
+    assert.equal(detectIntent(q).mode,'file');
+    assert.equal(validGuidedQuery('report',filters),true);
+    assert.equal(localFilterLabel(pdf.raw),'PDF documents');
+    assert.equal(localFilterLabel(week.raw),'Last 7 days');
+    assert.equal(localFilterLabel('size:>100MB'),'Larger than 100 MB');
+    assert.equal(composeGuidedQuery('',replaceGuidedFilter(filters,createGuidedFilter('kind','image'))),'modified:week kind:image');
+    assert.equal(composeGuidedQuery('report',filters.slice(1)),'modified:week report');
+    assert.equal(validGuidedQuery('x'.repeat(256),filters),false);
+});
+test('expert tokens survive switching to guided choices and remain individually removable', () => {
+    const original='private "summer trip" type:pdf -draft folder:"My Documents"';
+    const split=splitGuidedQuery(original);
+    assert.equal(split.text,'private "summer trip"');
+    assert.deepEqual(split.filters.map(x=>x.key),['kind','term','in']);
+    assert.equal(split.filters[1].negate,true);
+    assert.equal(localFilterLabel(split.filters[1].raw),'Exclude draft');
+    assert.equal(localFilterLabel(split.filters[2].raw),'In My Documents');
+    assert.equal(parseFileQuery(composeGuidedQuery(split.text,split.filters)).ok,true);
+});
+test('guide only offers valid actual folder names and custom relative input', () => {
+    const choices=guideChoices('in',[],undefined,['Dokumente','My Projects','../bad','.ssh','/etc']);
+    assert.deepEqual(choices.map(row=>row.title),['Dokumente','My Projects','Other folder…','All filters']);
+    const folder=createGuidedFilter('in','My Projects');
+    assert.equal(folder.raw,'in:"My Projects"');
+    assert.equal(createGuidedFilter('in','../bad'),null);
+    assert.equal(createGuidedFilter('in','/etc'),null);
+    assert.equal(createGuidedFilter('bad','value'),null);
+    assert.equal(guideChoices('root',[folder]).at(-1).action,'remove');
+});

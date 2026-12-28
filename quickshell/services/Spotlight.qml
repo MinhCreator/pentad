@@ -363,6 +363,16 @@ QtObject {
     // For requests made per keystroke or per selection: one runs at a time per key and only the
     // newest waits; a skipped one settles as { ok: false, reason: 'superseded' }.
     function requestLatest(key, payload, done) { request(payload, done, key); }
+    // Called only when the person opens the Folder category. The returned names are
+    // real visible local directories, not guesses about the language of XDG folders.
+    function requestGuideFolders(done) {
+        const token = session.token();
+        requestLatest('guide-folders', { operation:'folder-choices' }, reply => {
+            if (!session.live(token)) return;
+            done(reply.ok && Array.isArray(reply.folders) ? reply.folders : []);
+        });
+    }
+
     function toggle(prefix) {
         const initialQuery = prefix || '';
         if (visible) {

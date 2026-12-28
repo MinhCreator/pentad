@@ -89,3 +89,15 @@ class SpotlightFiltersTest(unittest.TestCase):
         with patch.object(spotlight.Path,'home',return_value=self.root):
             result = spotlight.handle({'operation':'files-advanced','filters':[f('kind','pdf')]}, self.root, '')
         self.assertEqual(result['total'],1)
+
+
+    def test_folder_choices_preserve_real_names_and_skip_remote_or_hidden(self):
+        for name in ['Dokumente','My Projects','.secret','node_modules','remote']:
+            (self.root/name).mkdir()
+        self.put('file.pdf')
+        os.symlink(self.root/'Dokumente',self.root/'linked')
+        with patch.object(spotlight,'advanced_mounts',return_value=[str(self.root/'remote')]):
+            self.assertEqual(spotlight.visible_home_folders(self.root),['Dokumente','My Projects'])
+            with patch.object(spotlight.Path,'home',return_value=self.root):
+                result=spotlight.handle({'operation':'folder-choices'},self.root,'')
+            self.assertEqual(result['folders'],['Dokumente','My Projects'])

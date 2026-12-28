@@ -103,8 +103,12 @@ ShellRoot {
                 root.check('filter-suggestions-exclusively-local', spotlight.results.every(item => item.category === 'filter'), root.summary());
                 const item = spotlight.results.findIndex(item => item.title === 'kind:image');
                 root.check('select-filter-autofills', item >= 0 && spotlight.activate(item) && spotlight.query === 'kind:image');
-                spotlight.query = 'ask: How do I set a timer?';
-                root.phase = 6;
+                root.phase = 55;
+                spotlight.requestGuideFolders(folders => {
+                    root.check('real-local-folder-choices', folders.includes('Pictures') && folders.every(name => !name.startsWith('.')));
+                    spotlight.query = 'ask: How do I set a timer?';
+                    root.phase = 6;
+                });
             } else if (root.phase === 6) {
                 if (!root.settled(!spotlight.searchPending && spotlight.results.length > 0)) return;
                 root.check('assistant-not-invoked-on-typing', root.services.assistant.started === 0 && root.services.assistant.sent === 0);
