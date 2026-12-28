@@ -67,7 +67,8 @@ Item {
     function syncBrightness() { brightness = outputId ? services.brightnessFor(outputId) : null; }
     // Pages opened from inside a details page, so Back returns to the page they came from.
     property var detailsTrail: []
-    function openDetails(section) {
+    function openDetails(section, syncPage = false) {
+        if (section === "links") quickDetails.syncPage = syncPage;
         detailsTrail = [];
         showDetails(section);
     }
@@ -232,11 +233,26 @@ Item {
                     brightness: root.brightness
                     onDetailsRequested: function(section) { root.openDetails(section); }
                 }
-                PentadButton {
+                Row {
+                    id: linkActions
                     width: controls.width
+                    spacing: Metrics.space2
                     visible: !!root.links && !quickGrid.editing
-                    text: "Tailscale · Syncthing"
-                    onClicked: root.openDetails("links")
+                    PentadButton {
+                        id: tailAction
+                        objectName: "control-center-tailscale"
+                        width: Math.floor((linkActions.width - linkActions.spacing) / 2)
+                        text: "Tailscale"
+                        leadingIcon: Qt.resolvedUrl("../../assets/icons/material/network/vpn-lock-symbolic.svg")
+                        onClicked: root.openDetails("links")
+                    }
+                    PentadButton {
+                        objectName: "control-center-syncthing"
+                        width: linkActions.width - linkActions.spacing - tailAction.width
+                        text: "Syncthing"
+                        leadingIcon: Qt.resolvedUrl("../../assets/icons/material/tools/folder-open-symbolic.svg")
+                        onClicked: root.openDetails("links", true)
+                    }
                 }
                 DeviceBatteryList {
                     width: controls.width

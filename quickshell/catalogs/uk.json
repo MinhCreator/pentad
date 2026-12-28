@@ -218,6 +218,7 @@
     "Exit node for the whole system": "Вихідний вузол для всієї системи",
     "No exit node": "Без вихідного вузла",
     "Use exit node": "Обрати вузол",
+    "Shared folders": "Спільні теки",
     "No shared folders": "Немає спільних тек",
     "Syncthing unavailable. Check the local API.": "Syncthing недоступний. Перевірте локальний API.",
     "Sync error": "Помилка синхронізації",

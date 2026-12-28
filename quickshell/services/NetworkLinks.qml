@@ -11,7 +11,7 @@ QtObject {
     property bool saveFailed: false
     property var status: null
     property bool busy: false
-    property bool failed: false
+    property string failedService: ""
     property int viewers: 0
     property string requestedOutput: ""
     property var backendOverride: null
@@ -66,7 +66,9 @@ QtObject {
         busy = true;
         request("pentad_links.py", {action: action || "", target: target || ""}, function(result) {
             root.status = result;
-            if (action) root.failed = !(action === "pause" || action === "resume" ? result.sync?.ok : result.tail?.ok);
+            const service = action === "pause" || action === "resume" ? "sync" : "tail";
+            if (action && !result[service]?.ok) root.failedService = service;
+            else if (root.failedService && result[root.failedService]?.ok) root.failedService = "";
             root.busy = false;
         });
     }

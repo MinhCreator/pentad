@@ -10,6 +10,12 @@ Item {
     property string section: "network"
     // A prebuilt drawer is not presented; never scan or retain a credential editor behind it.
     property bool presented: true
+    property bool syncPage: false
+    readonly property var links: section === "links" ? services.networkSettings.links : null
+    onSyncPageChanged: {
+        scroller.cancelFlick();
+        scroller.contentY = 0;
+    }
     property string headerRequestId: ""
     property string headerError: ""
     property string profileRequestId: ""
@@ -211,6 +217,7 @@ Item {
                 }
             }
             PentadText {
+                visible: root.section !== "links"
                 objectName: "control-center-details-title"
                 width: Math.max(0, header.width - backSlot.width - headerAction.width - header.spacing * 2
                     - (lightingOptions.visible ? lightingOptions.width + header.spacing : 0)
@@ -219,7 +226,6 @@ Item {
                 text: root.section === "network" ? (root.wifiPasswordPage ? root.services.text("Join Wi-Fi") : root.services.text("Wi-Fi"))
                     : root.section === "network-details" ? root.services.text("Network details")
                     : root.section === "bluetooth" ? "Bluetooth"
-                    : root.section === "links" ? "Tailscale · Syncthing"
                     : root.section === "vpn" ? "VPN"
                     : root.section === "lighting" ? root.services.text("Lighting")
                     : root.section === "modes" ? root.services.text("Modes")
@@ -230,6 +236,32 @@ Item {
                 role: "section"
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
+            }
+            PentadSegmented {
+                visible: root.section === "links"
+                width: Math.max(0, header.width - backSlot.width - refreshLinks.width - 2 * header.spacing)
+                height: backSlot.height
+                tabList: true
+                accessibleName: "Tailscale · Syncthing"
+                options: [{ value: "tail", label: "Tailscale" }, { value: "sync", label: "Syncthing" }]
+                value: root.syncPage ? "sync" : "tail"
+                onActivated: value => root.syncPage = value === "sync"
+            }
+            PentadButton {
+                id: refreshLinks
+                visible: root.section === "links"
+                width: backSlot.width
+                controlHeight: backSlot.height
+                iconSource: scanAction.iconSource
+                iconSize: Metrics.menuActionIcon
+                accessibleName: root.services.text("Refresh")
+                pending: visible && !!root.links?.busy
+                requestedEnabled: !!root.links?.writable
+                onClicked: root.links.refresh()
+                PentadHint {
+                    text: refreshLinks.accessibleName
+                    shown: refreshLinks.hovered || refreshLinks.activeFocus
+                }
             }
             PentadButton {
                 id: lightingOptions
@@ -298,6 +330,19 @@ Item {
         }
         Flickable {
             id: scroller
+            function reveal(item, anchorRow) {
+                if (!item || scroller.height <= 0) return;
+                const top = item.mapToItem(details, 0, 0).y;
+                const bottom = top + item.height;
+                const anchorTop = anchorRow ? anchorRow.mapToItem(details, 0, 0).y : top;
+                const showTop = bottom - anchorTop <= scroller.height ? anchorTop : top;
+                if (showTop >= scroller.contentY && bottom <= scroller.contentY + scroller.height) return;
+                scroller.cancelFlick();
+                // Keep the SSID and the action together when they fit; otherwise show
+                // the whole editor, rather than scrolling the selected row to the top.
+                const requested = Math.min(showTop, Math.max(scroller.contentY, bottom - scroller.height));
+                scroller.contentY = Math.max(0, Math.min(requested, scroller.contentHeight - scroller.height));
+            }
             objectName: "control-center-details-scroll"
             width: parent.width
             height: Math.max(0, root.height - header.height - 8)
@@ -323,7 +368,12 @@ Item {
                     width: details.width
                     active: root.presented && root.section === "links"
                     visible: active
-                    sourceComponent: NetworkLinksView { services: root.services }
+                    sourceComponent: NetworkLinksView {
+                        services: root.services
+                        syncPage: root.syncPage
+                        viewportHeight: scroller.height
+                        onRevealRequested: item => scroller.reveal(item, null)
+                    }
                 }
                 Loader {
                     id: networkLoader
@@ -335,19 +385,7 @@ Item {
                             services: root.services
                             selectorMode: true
                             instrument: true
-                            onRevealRequested: function(item, anchorRow) {
-                                if (!item || scroller.height <= 0) return;
-                                const top = item.mapToItem(details, 0, 0).y;
-                                const bottom = top + item.height;
-                                const anchorTop = anchorRow ? anchorRow.mapToItem(details, 0, 0).y : top;
-                                const showTop = bottom - anchorTop <= scroller.height ? anchorTop : top;
-                                if (showTop >= scroller.contentY && bottom <= scroller.contentY + scroller.height) return;
-                                scroller.cancelFlick();
-                                // Keep the SSID and the action together when they fit; otherwise show
-                                // the whole editor, rather than scrolling the selected row to the top.
-                                const requested = Math.min(showTop, Math.max(scroller.contentY, bottom - scroller.height));
-                                scroller.contentY = Math.max(0, Math.min(requested, scroller.contentHeight - scroller.height));
-                            }
+                            onRevealRequested: (item, anchorRow) => scroller.reveal(item, anchorRow)
                             onFocusHeaderRequested: {
                                 if (scanAction.enabled) scanAction.forceActiveFocus(Qt.TabFocusReason);
                                 else backAction.forceActiveFocus(Qt.TabFocusReason);
