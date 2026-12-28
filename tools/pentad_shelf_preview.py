@@ -260,10 +260,26 @@ def preview_png(raw):
     return {}
 
 
+def run_decoder(command, **options):
+    # Quick Look runs on the main thread. Quickshell may SIGKILL its helper on dismissal,
+    # so a decoder must also end if Python cannot unwind and reap it itself.
+    import subprocess
+    from pentad_tool_core import _die_with_parent
+    parent = os.getpid()
+
+    def configure_decoder():
+        _die_with_parent()
+        # The helper may have exited before the kernel notification was registered.
+        if os.getppid() != parent:
+            os._exit(1)
+
+    return subprocess.run(command, preexec_fn=configure_decoder, **options)
+
+
 def media_frame(fd, stream):
     import subprocess
     try:
-        render = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-threads', '1',
+        render = run_decoder(['ffmpeg', '-v', 'error', '-nostdin', '-threads', '1',
                                  '-filter_threads', '1', *MEDIA_INPUT, '-i', f'/proc/self/fd/{fd}',
                                  '-map', stream, '-frames:v', '1',
                                  '-vf', 'scale=768:768:force_original_aspect_ratio=decrease',
@@ -282,7 +298,7 @@ def media_preview(source, kind):
     pinned = f'/proc/self/fd/{fd}'
     reply = {'available': True, 'kind': kind}
     try:
-        probe = subprocess.run(['ffprobe', '-v', 'error', *MEDIA_INPUT,
+        probe = run_decoder(['ffprobe', '-v', 'error', *MEDIA_INPUT,
                                 '-show_entries', 'format=duration,size:format_tags=title,artist:'
                                 'stream=index,codec_type,width,height,duration:'
                                 'stream_disposition=attached_pic:stream_tags=title,artist',
@@ -363,7 +379,7 @@ def quick_look(uri, hold_media=False):
                 return dict(reply, reason='too-large')
             try:
                 if kind == 'pdf':
-                    png = subprocess.run(first_page(768) + ['-'], stdin=source, stdout=subprocess.PIPE,
+                    png = run_decoder(first_page(768) + ['-'], stdin=source, stdout=subprocess.PIPE,
                                          stderr=subprocess.DEVNULL, check=True, timeout=4).stdout
                 else:
                     import gi

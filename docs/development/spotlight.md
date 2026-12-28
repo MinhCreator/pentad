@@ -122,7 +122,7 @@ In Stash and Activity, focus a file row or a Stash photo tile and press Space. I
 
 Quick Look shows images, the first PDF page, a video still or audio cover when available, and plain text or code. Use the wheel, Page Up, Page Down, Home or End to read text. The helper samples at most 64 KiB, so large text files work. Media plays only when you choose the play button. Closing the preview stops playback and releases the file.
 
-The existing Stash renderer handles each preview in a separate process with a five-second load deadline and a memory limit. GdkPixbuf renders images, `pdftoppm` renders PDFs, `ffprobe` reads media metadata and `ffmpeg` extracts frames and covers. QtMultimedia handles playback from the validated file descriptor. Missing tools, unreadable files and unsupported formats degrade to the available metadata or an unavailable state. The helper skips network mounts, symbolic links, special files and images or PDFs of 64 MB or more.
+The existing Stash renderer handles each preview in a separate process with a five-second load deadline and a memory limit. GdkPixbuf renders images, `pdftoppm` renders PDFs, `ffprobe` reads media metadata and `ffmpeg` extracts frames and covers. QtMultimedia handles playback from the validated file descriptor. If the preview helper is terminated, its PDF and media decoder processes exit too. Missing tools, unreadable files and unsupported formats degrade to the available metadata or an unavailable state. The helper skips network mounts, symbolic links, special files and images or PDFs of 64 MB or more.
 
 ## Emoji languages
 

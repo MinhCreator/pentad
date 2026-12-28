@@ -215,6 +215,59 @@ class SpotlightPreview(unittest.TestCase):
             with self.subTest(uri=uri):
                 self.assertEqual(self.run_job(uri), {'available': False})
 
+    def test_decoders_end_when_the_preview_helper_is_killed(self):
+        # QML Process destruction uses SIGKILL, even after its onDestruction sends SIGTERM.
+        # A decoder must not rely on the helper getting time to unwind subprocess.run.
+        import signal
+        for decoder, prefix, suffix in [('ffprobe', b'fLaC', '.flac'),
+                                         ('ffmpeg', b'fLaC', '.flac'),
+                                         ('pdftoppm', b'%PDF-1.4', '.pdf')]:
+            with self.subTest(decoder=decoder):
+                binary = self.here / decoder
+                binary.mkdir()
+                program = binary / decoder
+                pid_file = self.here / (decoder + '.pid')
+                program.write_text(f'#!{sys.executable}\nimport os, time\n'
+                                   f'target = {str(pid_file)!r}\n'
+                                   'with open(target + ".tmp", "w") as output:\n'
+                                   '    output.write(str(os.getpid()))\n'
+                                   'os.replace(target + ".tmp", target)\n'
+                                   'time.sleep(10)\n')
+                program.chmod(0o700)
+                item = self.here / ('sample' + suffix)
+                item.write_bytes(prefix)
+                env = dict(self.helper_env(), PATH=str(binary))
+                with subprocess.Popen([sys.executable, '-IB', str(HELPER), '--hold-media'],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      env=env) as job:
+                    try:
+                        job.stdin.write((json.dumps({'quickLook': item.as_uri()}) + '\n').encode())
+                        job.stdin.flush()
+                        import time
+                        until = time.monotonic() + 4
+                        while not pid_file.exists() and time.monotonic() < until:
+                            time.sleep(0.01)
+                        self.assertTrue(pid_file.exists(), 'decoder did not start')
+                        decoder_pid = int(pid_file.read_text())
+                        pidfd = os.pidfd_open(decoder_pid)
+                        try:
+                            job.kill()
+                            job.wait(timeout=2)
+                            self.assertTrue(select.select([pidfd], [], [], 1)[0],
+                                            'decoder outlived its preview helper')
+                        finally:
+                            # The pidfd also makes failure cleanup immune to pid reuse.
+                            try:
+                                signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                            self.assertTrue(select.select([pidfd], [], [], 2)[0], 'decoder did not end')
+                            os.close(pidfd)
+                    finally:
+                        if job.poll() is None:
+                            job.kill()
+                            job.wait(timeout=2)
+
     def test_offline_mount_rejected_before_touching_the_path(self):
         table = ('1 0 0:1 / / rw - ext4 /dev/sda rw\n'
                  '2 1 0:2 / /mnt/Drive\\040A rw - nfs4 host:/share rw\n'
