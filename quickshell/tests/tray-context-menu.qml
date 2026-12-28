@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.features.bar
 import qs.shell
+import qs.theme
 import "../logic/i18n.mjs" as I18nLogic
 
 ShellRoot {
@@ -65,8 +66,15 @@ ShellRoot {
         readonly property bool safeMode: root.safeModeBlocked
         readonly property var tray: root.tray
         readonly property PopupManager popups: PopupManager {}
+        readonly property var networkSettings: ({ links: root.links })
         function text(source, args) { return I18nLogic.english.text(source, args); }
         function plural(count, one, other, args) { return I18nLogic.english.plural(count, one, other, args); }
+    }
+    property QtObject links: QtObject {
+        property bool tray: true
+        property int viewers: 0
+        property string requestedOutput: ""
+        property var status: ({tail:{ok:true,state:'Running'},sync:{ok:true,folders:[]}})
     }
     function check(name, passed, detail) {
         checks.push({ name: name, passed: passed === true, detail: detail || '' });
@@ -106,6 +114,7 @@ ShellRoot {
             TrayWidget {
                 id: trayWidget
                 services: root.services
+                outputId: 'fixture-output'
                 anchors.right: parent.right
                 anchors.rightMargin: 24
                 anchors.verticalCenter: parent.verticalCenter
@@ -229,8 +238,28 @@ ShellRoot {
                     root.services.popups.children.length === 1
                         && root.services.popups.childSurface === second.contextMenu)
                 second.contextMenu.close()
-                stop()
-                root.report()
+                const trigger = root.findNamed(trayWidget, 'network-links-tray-button');
+                root.pointer.mouseMove(trigger, trigger.width / 2, trigger.height / 2, 0, Qt.NoButton, Qt.NoModifier);
+            } else if (step === 16) {
+                const tooltip = root.findNamed(trayWidget, 'network-links-tray-tooltip');
+                root.check('network-tooltip-does-not-inherit-warmth', !!tooltip && !tooltip.requested);
+            } else if (step === 24) {
+                const trigger = root.findNamed(trayWidget, 'network-links-tray-button');
+                const tooltip = root.findNamed(trayWidget, 'network-links-tray-tooltip');
+                root.check('network-tooltip-shows-two-status-lines', tooltip.requested
+                    && tooltip.text === 'Tailscale · Connected' && tooltip.detail === 'Syncthing · Online');
+                root.pointer.mouseClick(trigger, trigger.width/2, trigger.height/2, Qt.LeftButton, Qt.NoModifier, 0);
+                root.check('network-tooltip-immediately-suppressed-by-right-panel', root.links.requestedOutput === 'fixture-output'
+                    && root.services.popups.isOpen('right','fixture-output') && tooltip.ownerSuppressed && !tooltip.window.visible);
+                root.services.popups.hostVisibility(JSON.stringify(['fixture-output','right']), true);
+                root.services.popups.closeSurface('right','fixture-output');
+                root.check('network-tooltip-suppressed-during-panel-close', tooltip.ownerSuppressed && !tooltip.window.visible);
+                root.services.popups.hostVisibility(JSON.stringify(['fixture-output','right']), false);
+                root.check('network-tooltip-waits-fresh-delay-after-close', !tooltip.requested);
+                root.services.popups.open('right','other-output');
+                root.check('another-monitor-does-not-suppress-network-tooltip', !tooltip.ownerSuppressed);
+                root.services.popups.close();
+                stop(); root.report();
             }
             step++
         }
