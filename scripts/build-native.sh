@@ -1,25 +1,30 @@
 #!/bin/sh
-# Builds Pentad's native helpers (today only pentad-find, Spotlight's live file index) into DIR.
-# Without Rust's cargo it prints a note and exits 0: Spotlight then finds files with plocate or fd.
-# --require makes a missing cargo or a failed build an error, for packages that promise the helper.
+# Build optional Rust helpers into DIR. Without them the shell keeps its existing
+# file search and Game Hub CSV reader. Packages use --require for both binaries.
 set -eu
 
 require=
 if [ "${1-}" = --require ]; then require=1; shift; fi
 [ "$#" -eq 1 ] || { printf '%s\n' 'Usage: scripts/build-native.sh [--require] DIR' >&2; exit 2; }
 destination=$1
-source_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/native/pentad-find
+source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/native
 
-skip() {
-  if [ -n "$require" ]; then printf '%s\n' "$1" >&2; exit 1; fi
-  printf '%s\n' "$1" 'Spotlight will find files with plocate or fd instead of its live index.'
-  exit 0
+note() {
+  printf '%s\n' "$1" >&2
+  if [ -n "$require" ]; then exit 1; fi
 }
 
-[ -f "$source_dir/Cargo.toml" ] || skip "The pentad-find source is missing from $source_dir."
-command -v cargo >/dev/null 2>&1 || skip 'Rust (cargo) is not installed, so pentad-find was not built.'
-cargo build --release --locked --manifest-path "$source_dir/Cargo.toml" \
-  || skip 'pentad-find did not build.'
-target=${CARGO_TARGET_DIR:-$source_dir/target}
-install -Dm755 "$target/release/pentad-find" "$destination/pentad-find"
-printf 'Built pentad-find into %s\n' "$destination"
+if ! command -v cargo >/dev/null 2>&1; then
+  note 'Rust (cargo) is not installed; using the file search and Game Hub fallbacks.'
+  exit 0
+fi
+for helper in pentad-find pentad-frame-stats; do
+  source_dir=$source_root/$helper
+  if ! cargo build --release --locked --manifest-path "$source_dir/Cargo.toml"; then
+    note "Could not build $helper; its fallback will be used."
+    continue
+  fi
+  target=${CARGO_TARGET_DIR:-$source_dir/target}
+  install -Dm755 "$target/release/$helper" "$destination/$helper"
+  printf 'Built %s into %s\n' "$helper" "$destination"
+done

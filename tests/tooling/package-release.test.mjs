@@ -32,7 +32,8 @@ test('release tarball is reproducible and installs without Node.js', async t => 
 
   const listing = run('tar', ['-tzf', path.join(work, 'first', `${name}.tar.gz`)]).split('\n');
   for (const file of ['runtime/shell.qml', 'runtime/builtin-registry.json', 'runtime/helpers/pentad_doctor.py',
-    'packaging/install.sh', 'packaging/org.pentad.Calendar.desktop', 'scripts/pentad', 'LICENSE']) {
+    'runtime/helpers/pentad_game_stats.py', 'native/pentad-frame-stats/Cargo.toml', 'native/pentad-frame-stats/Cargo.lock',
+    'native/pentad-frame-stats/src/main.rs', 'packaging/install.sh', 'packaging/org.pentad.Calendar.desktop', 'scripts/pentad', 'LICENSE']) {
     assert.ok(listing.includes(`${name}/${file}`), `${file} is packaged`);
   }
   assert.ok(!listing.some(entry => entry.includes('__pycache__') || entry.startsWith(`${name}/quickshell/`)));
