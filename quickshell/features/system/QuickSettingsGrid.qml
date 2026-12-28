@@ -366,7 +366,7 @@ Item {
                     text: tile.label
                     readonly property bool carrying: root.carryingId !== "" || grid.draggingId !== ""
                     shown: cell.pointed && !carrying
-                    // A hint's pointer-crossing grace must not cover the drop preview.
+                    // A hint must not cover the drop preview.
                     onCarryingChanged: if (carrying && visible) dismiss()
                 }
             }

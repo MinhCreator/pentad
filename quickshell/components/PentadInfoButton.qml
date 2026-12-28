@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import qs.theme
 
-// A quiet "?" that explains one setting in a PentadBubble. Resting the pointer or moving keyboard focus onto it
-// shows the bubble passively; a click pins it and gives it focus, so its action is reachable.
+// A quiet "?" that explains one setting. Text-only hover/focus uses a passive hint; clicking pins a
+// PentadBubble. Explanations with media or an action can still be entered and interacted with.
 // The bubble can lead with a short clip or image (`helpMedia`) and end with one action (`helpActionText`).
 PentadButton {
     id: control
@@ -18,10 +18,12 @@ PentadButton {
     readonly property alias helpPopup: explanation
     readonly property alias helpLabel: explanation.label
     readonly property alias helpAction: explanation.action
-    readonly property alias helpHoverTimer: hoverDelay
+    readonly property alias helpHint: passiveHint
+    readonly property var helpHoverTimer: interactiveExplanation ? hoverDelay : passiveHint.delayTimer
+    readonly property bool interactiveExplanation: helpMedia.toString() !== "" || helpActionText !== ""
     // A pinned bubble came from a click or Space and stays until Escape or a press elsewhere.
     property bool pinned: false
-    readonly property bool engaged: hovered || visualFocus || explanation.visible
+    readonly property bool engaged: hovered || visualFocus || explanation.visible || passiveHint.visible
     text: "?"
     accessibleName: "Information"
     Accessible.description: helpText
@@ -39,6 +41,7 @@ PentadButton {
         else explanation.open();
     }
     onHoveredChanged: {
+        if (!interactiveExplanation) return;
         if (hovered) {
             leaveGrace.stop();
             if (!explanation.visible) hoverDelay.restart();
@@ -47,17 +50,18 @@ PentadButton {
             if (explanation.visible && !pinned) leaveGrace.restart();
         }
     }
-    onVisualFocusChanged: if (visualFocus && !explanation.visible) explanation.open()
-    onActiveFocusChanged: if (!activeFocus && explanation.visible && !pinned) leaveGrace.restart()
+    onVisualFocusChanged: if (interactiveExplanation && visualFocus && !explanation.visible) explanation.open()
+    onActiveFocusChanged: if (interactiveExplanation && !activeFocus && explanation.visible && !pinned) leaveGrace.restart()
     Keys.onEscapePressed: event => {
-        event.accepted = explanation.visible;
-        explanation.close();
+        event.accepted = explanation.visible || passiveHint.visible;
+        if (explanation.visible) explanation.close();
+        else if (passiveHint.visible) passiveHint.dismiss();
     }
 
     Timer {
         id: hoverDelay
         interval: Metrics.tooltipDelay
-        onTriggered: if (control.hovered && !explanation.visible) explanation.open()
+        onTriggered: if (control.interactiveExplanation && control.hovered && !explanation.visible) explanation.open()
     }
     // A short grace lets the pointer cross from the "?" onto the bubble without it closing.
     Timer {
@@ -105,6 +109,14 @@ PentadButton {
         Behavior on color { enabled: !Theme.tokens.reducedMotion; ColorAnimation { duration: Motion.short } }
     }
 
+    PentadHint {
+        id: passiveHint
+        objectName: "info-button-passive-hint"
+        text: control.helpText
+        shown: !control.interactiveExplanation && !control.pinned && !explanation.visible
+            && (control.hovered || control.visualFocus)
+        delay: control.hovered ? Metrics.tooltipDelay : 0
+    }
     PentadBubble {
         id: explanation
         objectName: "info-button-explanation"

@@ -149,6 +149,7 @@ Item {
 
         PentadButton {
             id: linkButton
+            objectName: "network-links-tray-button"
             visible: !!root.links && root.links.tray
             width: Metrics.panelControl
             controlHeight: Metrics.panelControl
@@ -174,7 +175,18 @@ Item {
                 root.links.requestedOutput = root.outputId;
                 root.services.popups.open("right", root.outputId);
             }
-            PentadHint { text: linkButton.accessibleName; shown: linkButton.hovered || linkButton.activeFocus }
+            PentadToolTip {
+                objectName: "network-links-tray-tooltip"
+                // The right panel deliberately remains open while the bar stays usable.
+                // Hide this passive label until that panel has finished closing.
+                ownerSuppressed: !!root.services.popups && (root.services.popups.isOpen("right", root.outputId)
+                    || !!root.services.popups.visibleHosts?.[JSON.stringify([root.outputId, "right"])])
+                visible: linkButton.hovered || linkButton.visualFocus
+                sizeMode: "status"
+                text: linkButton.accessibleName.split("\n")[0]
+                detail: linkButton.accessibleName.split("\n")[1] || ""
+                animateContent: false
+            }
         }
         // Icons are kept by id: an app asking for attention does not rebuild every icon (components/KeyedRows.qml).
         KeyedRows { id: outRows; items: root.parts.out }

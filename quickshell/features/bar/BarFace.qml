@@ -148,6 +148,7 @@ Item {
         sizeMode: sourceTooltip ? sourceTooltip.activeBarSizeMode : "auto"
         animateContent: !sourceTooltip || sourceTooltip.animateContent
         direction: sourceTooltip ? sourceTooltip.direction : 1
+        ownerSuppressed: !!sourceTooltip && sourceTooltip.ownerSuppressed
         onVisibleChanged: ready = true
     }
     signal sideRequested(string side)
