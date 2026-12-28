@@ -1,3 +1,5 @@
+import { fileUri } from './local-file-uri.mjs';
+
 // Desktop files that only differ by file name (copies such as code.desktop and vscode.desktop with
 // the same Name and Exec) collapse into one entry; field codes like %F do not count.
 const launchKey = app => app.name.trim().toLowerCase() + '\n'
@@ -52,6 +54,12 @@ export function indexApplications(entries, preferredIds = []) {
 export function iconCandidates(name, steamIcons = {}) {
   const icon = String(name || '').trim();
   const names = [icon];
+  if (icon && !icon.includes('/') && !icon.startsWith('file:')) {
+    const stem = icon.replace(/\.(png|svg|xpm)$/i, '');
+    if (stem !== icon) names.push(stem);
+    if (stem.toLowerCase() === 'chromium') names.push('chromium', 'chromium-browser');
+    if (stem === 'chromium-browser') names.push('chromium');
+  }
   const game = /^steam_icon_(\d+)$/.exec(icon);
   if (game) {
     const cached = Object.prototype.hasOwnProperty.call(steamIcons || {}, game[1]) ? steamIcons[game[1]] : '';
@@ -59,7 +67,24 @@ export function iconCandidates(name, steamIcons = {}) {
     names.push('steam');
   }
   names.push('application-x-executable');
-  return names.filter(Boolean);
+  return [...new Set(names.filter(Boolean))];
+}
+
+// A newly installed app can be on disk before the theme cache picks it up.
+// Only probe plain icon names under the XDG data roots, never paths from a desktop file.
+export function resolveIcon(name, steamIcons, themeIcon, locate, failed = []) {
+  for (const candidate of iconCandidates(name, steamIcons)) {
+    if (candidate === 'application-x-executable') break;
+    const path = candidate.startsWith('/') ? fileUri(candidate)
+      : candidate.startsWith('file:') ? candidate : themeIcon(candidate);
+    if (path && !failed.includes(path)) return path;
+    if (!/^[a-zA-Z0-9._-]+$/.test(candidate)) continue;
+    for (const size of ['scalable', '128x128', '64x64', '48x48']) {
+      const url = locate(`icons/hicolor/${size}/apps/${candidate}.${size === 'scalable' ? 'svg' : 'png'}`);
+      if (url && !failed.includes(url)) return url;
+    }
+  }
+  return '';
 }
 
 // A desktop ID is an identity, not a search query. Punctuation and namespaces matter:

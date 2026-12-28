@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
 import QtQuick.Controls.Basic
 import Quickshell
 import Quickshell.Wayland
@@ -238,17 +239,29 @@ PanelWindow {
         if (search) search.forceActiveFocus();
     }
 
-    function iconSource(name) {
-        name = name || '';
-        if (name.startsWith('asset:')) return Qt.resolvedUrl('../assets/icons/' + name.slice(6));
-        if (name.startsWith('/') || name.startsWith('file:')) return name;
-        for (const candidate of Apps.iconCandidates(name, spotlight.steamIcons)) {
-            const path = candidate.startsWith('/') ? candidate : Quickshell.iconPath(candidate, true);
-            if (path) return path;
+    readonly property string fallbackIcon: Qt.resolvedUrl('../assets/icons/spotlight/apps.svg')
+    function iconSource(name, failed = []) {
+        if (name?.startsWith('asset:')) return Qt.resolvedUrl('../assets/icons/' + name.slice(6));
+        return Apps.resolveIcon(name, spotlight.steamIcons, icon => Quickshell.iconPath(icon, true),
+            path => StandardPaths.locate(StandardPaths.GenericDataLocation, path).toString(), failed) || fallbackIcon;
+    }
+
+    component ResultIcon: PentadIcon {
+        id: resultIcon
+        required property var result
+        property string otherSource: ''
+        property bool tint: false
+        property bool application: result?.category === 'app' || result?.category === 'window'
+        property var failed: []
+        onResultChanged: failed = []
+        source: application ? window.iconSource(result.icon, failed) : otherSource
+        symbolic: tint || resultIcon.source === window.fallbackIcon
+        onImageStatusChanged: if (resultIcon.imageStatus === Image.Error && application)
+            Qt.callLater(retry)
+        function retry() {
+            if (resultIcon.imageStatus === Image.Error && resultIcon.source !== window.fallbackIcon && !failed.includes(resultIcon.source))
+                failed = failed.concat(resultIcon.source);
         }
-        // Unchecked, a missing icon would load Qt's placeholder. An icon theme without the generic one
-        // (or no theme at all) gets the bundled glyph, so a result never shows an empty tile.
-        return Quickshell.iconPath('application-x-executable', true) || Qt.resolvedUrl('../assets/icons/spotlight/apps.svg');
     }
     function movePreview(step) {
         if (spotlight.pending) return;
@@ -611,15 +624,16 @@ PanelWindow {
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                     }
-                                    PentadIcon {
+                                    ResultIcon {
                                         anchors.centerIn: parent
                                         pixelSize: entry.appIcon ? 28 : 16
                                         visible: entry.result.category !== 'emoji' && entry.result.category !== 'calc' && !entry.swatch && !entry.picture
-                                        source: entry.result.category === 'clipboard' ? window.clipGlyph(entry.result.preview?.kind)
+                                        result: entry.result
+                                        otherSource: application ? '' : entry.result.category === 'clipboard' ? window.clipGlyph(entry.result.preview?.kind)
                                             : entry.result.category === 'web' ? Qt.resolvedUrl('../assets/icons/material/media/search-symbolic.svg')
                                             : entry.result.category === 'file' ? entry.themedIcon || window.kindGlyph(entry.result.preview?.kind)
                                             : window.iconSource(entry.result.icon)
-                                        symbolic: !entry.appIcon
+                                        tint: !entry.appIcon
                                         color: entry.selected ? Theme.tokens.text : Theme.tokens.textMuted
                                     }
                                     PentadText {
@@ -1011,12 +1025,12 @@ PanelWindow {
                                                     fill: Theme.tokens.layerSelected
                                                 }
                                                 contentItem: Item {
-                                                    PentadIcon {
+                                                    ResultIcon {
                                                         id: tileIcon
                                                         anchors.horizontalCenter: parent.horizontalCenter
                                                         y: 14; pixelSize: 44
-                                                        symbolic: false
-                                                        source: window.iconSource(tile.result.icon)
+                                                        result: tile.result
+                                                        application: true
                                                     }
                                                     PentadText {
                                                         x: 6; width: parent.width - 12; y: tileIcon.y + 44 + 8
@@ -1255,12 +1269,12 @@ PanelWindow {
                                                 color: Theme.tokens.textMuted
                                             }
                                         }
-                                        PentadIcon {
+                                        ResultIcon {
                                             anchors.centerIn: parent; pixelSize: 64
                                             visible: !pane.appWindows.length && (pane.category === 'app' || pane.category === 'window'
                                                 || (pane.fileIconShown && pane.themedIcon.length > 0))
-                                            symbolic: false
-                                            source: pane.category === 'app' || pane.category === 'window' ? window.iconSource(pane.result.icon) : pane.themedIcon
+                                            result: pane.result
+                                            otherSource: pane.themedIcon
                                         }
                                         // Each open window as a picture; a click goes to exactly that window.
                                         Grid {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appWindow, appWindows, iconCandidates, indexApplications } from '../../quickshell/logic/spotlight-apps.mjs';
+import { appWindow, appWindows, iconCandidates, indexApplications, resolveIcon } from '../../quickshell/logic/spotlight-apps.mjs';
 import { searchIndexedApps } from '../../quickshell/logic/spotlight-providers.mjs';
 import { parseHistory, rankResults } from '../../quickshell/logic/spotlight-dispatch.mjs';
 
@@ -41,6 +41,30 @@ test('copies of one desktop entry collapse, keeping the pinned or canonical copy
   assert.deepEqual(indexApplications(entries, ['app-vscode.desktop']).filter(app => app.exec === 'code-oss %F').map(app => app.id),
     ['vscode.desktop'], 'a pinned or recent copy keeps its identity');
   assert.equal(indexApplications([code('zz-copy'), code('a')])[0].id, 'a.desktop', 'otherwise the shortest id wins');
+});
+
+test('Spotlight tries Chromium theme aliases and extensionless names without rewriting file paths', () => {
+  const generic = 'application-x-executable';
+  assert.deepEqual(iconCandidates('chromium'), ['chromium', 'chromium-browser', generic]);
+  assert.deepEqual(iconCandidates('chromium-browser'), ['chromium-browser', 'chromium', generic]);
+  assert.deepEqual(iconCandidates('Chromium.png'), ['Chromium.png', 'Chromium', 'chromium', 'chromium-browser', generic]);
+  assert.deepEqual(iconCandidates('org.example.Editor.svg'), ['org.example.Editor.svg', 'org.example.Editor', generic]);
+  assert.deepEqual(iconCandidates('/icons/My App.png'), ['/icons/My App.png', generic]);
+});
+
+test('Spotlight recovers from missing theme entries and failed images before using its bundled glyph', () => {
+  const png = 'file:///data/icons/hicolor/48x48/apps/chromium.png';
+  const locate = path => path === 'icons/hicolor/48x48/apps/chromium.png' ? png : '';
+  const theme = name => 'image://icon/' + name;
+  const missing = () => '';
+  assert.equal(resolveIcon('chromium', {}, theme, locate), theme('chromium'));
+  assert.equal(resolveIcon('chromium', {}, missing, locate), png);
+  assert.equal(resolveIcon('chromium', {}, theme, locate, [theme('chromium'), png]), theme('chromium-browser'));
+  assert.equal(resolveIcon('chromium', {}, missing, locate, [png]), '');
+  assert.equal(resolveIcon('steam_icon_7', { 7: '/cache/a #1.png' }, missing, locate), 'file:///cache/a%20%231.png');
+  for (const name of ['', '../outside', 'application-x-executable']) {
+    assert.equal(resolveIcon(name, {}, missing, () => assert.fail('unexpected disk lookup')), '');
+  }
 });
 
 test('icon candidates fall back from a Steam game icon to the Steam icon, then to a generic one', () => {
