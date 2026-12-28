@@ -5,6 +5,8 @@ import Quickshell.Io
 import '../logic/spotlight-apps.mjs' as Apps
 import '../logic/window-activation.mjs' as Activation
 import '../logic/spotlight-providers.mjs' as Search
+import '../logic/spotlight-intent.mjs' as Intent
+import '../logic/spotlight-filters.mjs' as Filters
 import '../logic/clipboard-recovery.mjs' as ClipboardRecovery
 import '../logic/spotlight-dispatch.mjs' as Dispatch
 import '../logic/spotlight-sources.mjs' as Sources
@@ -105,6 +107,10 @@ QtObject {
     property var files: []
     // The text `files` answers; the live index ranks its files for exactly this text.
     property string filesQuery: ''
+    readonly property bool askDraftAvailable: !services.preview && !services.safeMode && !!services.assistant?.active
+        && services.assistant.loaded === true && services.assistant.storeReady === true && !!services.toolWorkspace
+    // Metadata scan status is separate from launch/clipboard confirmations.
+    property string fileSearchNotice: ''
     // Open windows, read from Hyprland when Spotlight opens.
     property var windows: []
     // Every open window, read on open too: an app result switches to its window instead of launching again.
@@ -221,8 +227,13 @@ QtObject {
     ]
     onQueryChanged: {
         choosingWindowsFor = null;
-        page = 'results'; previewImage = ''; error = ''; status = ''; folderFallback = null; clipboardRecovery = '';
-        if (visible) { session.revision++; dispatcher.cancel(); searchPending = true; queryTimer.restart(); }
+        page = 'results'; previewImage = ''; error = ''; status = ''; fileSearchNotice = ''; folderFallback = null; clipboardRecovery = '';
+        if (visible) {
+            session.revision++; dispatcher.cancel(); searchPending = true;
+            const mode = Intent.detectIntent(query).mode;
+            if (mode === 'file' || mode === 'filter' || mode === 'assistant') { results = []; selectedIndex = 0; }
+            queryTimer.restart();
+        }
     }
     onCatalogChanged: if (visible) queryTimer.restart()
     onSelectedIndexChanged: session.selected = selectedIndex
@@ -352,6 +363,16 @@ QtObject {
     // For requests made per keystroke or per selection: one runs at a time per key and only the
     // newest waits; a skipped one settles as { ok: false, reason: 'superseded' }.
     function requestLatest(key, payload, done) { request(payload, done, key); }
+    // Called only when the person opens the Folder category. The returned names are
+    // real visible local directories, not guesses about the language of XDG folders.
+    function requestGuideFolders(done) {
+        const token = session.token();
+        requestLatest('guide-folders', { operation:'folder-choices' }, reply => {
+            if (!session.live(token)) return;
+            done(reply.ok && Array.isArray(reply.folders) ? reply.folders : []);
+        });
+    }
+
     function toggle(prefix) {
         const initialQuery = prefix || '';
         if (visible) {
@@ -520,7 +541,7 @@ QtObject {
         resetTimer.stop();
         query = ''; results = []; rankedQuery = ''; selectedIndex = 0; page = 'results';
         searchPending = false; actionPending = false; previewImage = ''; error = ''; status = '';
-        files = []; filesQuery = ''; sourceAnswered = ({}); windows = []; openWindows = []; selectionImage = ''; imageCache.clear(); moveDirection = 1;
+        files = []; filesQuery = ''; fileSearchNotice = ''; sourceAnswered = ({}); windows = []; openWindows = []; selectionImage = ''; imageCache.clear(); moveDirection = 1;
         selectionText = null; textCache.clear();
         folderFallback = null; clipboardRecovery = '';
     }
@@ -549,7 +570,7 @@ QtObject {
         if (choosingWindowsFor || !session.current(token)) return;
         dispatcher.cancel();
         // "game …" lists games only: the games source and the desktop entries that are games.
-        if (Sources.gamesQueryText(query) !== null && sources.some(source => source.id === 'games')) {
+        if (Intent.detectIntent(query).mode === 'all' && Sources.gamesQueryText(query) !== null && sources.some(source => source.id === 'games')) {
             const games = sources.find(source => source.id === 'games');
             const gameProviders = [Sources.createGameAppsProvider(Sources.gameApps(catalog, sourceItems.games || []), tr('Games'))];
             if (sourceItems.games?.length) gameProviders.push(Sources.createSourceProvider(games, sourceItems.games, sourceAnswered.games || ''));
@@ -566,6 +587,8 @@ QtObject {
             webTitle: text => tr('Search the web for {query}', { query: text }),
             options: services.config.documents.spotlight || {}
         });
+        providers.push(Search.createFilterProvider((source, args) => tr(source, args)));
+        providers.push(Search.createAssistantDraftProvider(askDraftAvailable, (source, args) => tr(source, args)));
         providers.push(Sources.createCommandsProvider(commands, (source, args) => tr(source, args)));
         if (windowsEnabled) providers.push(Sources.createWindowsProvider(windows, catalog, layoutQueries));
         for (const source of sources) if (sourceItems[source.id]?.length)
@@ -597,7 +620,28 @@ QtObject {
         if (!visible || choosingWindowsFor) return;
         const token = session.beginQuery(); searchPending = true;
         const clean = query.trim();
-        if (clean === 'cb' || clean.startsWith('cb ')) {
+        const intent = Intent.detectIntent(clean);
+        if (intent.mode === 'file') {
+            // No other provider, no stale files, and no web/assistant handoff for a local filter.
+            files = []; filesQuery = ''; fileSearchNotice = '';
+            results = []; rankedQuery = query; selectedIndex = 0;
+            const parsed = Filters.parseFileQuery(clean);
+            requestLatest('files', { operation: 'files-advanced', filters: parsed.filters }, reply => {
+                if (!session.current(token)) return;
+                if (reply.ok) {
+                    files = reply.files || []; filesQuery = clean;
+                    if (reply.partial) fileSearchNotice = tr('Partial results · narrow the folder or add a filter');
+                    else if (reply.total > files.length) fileSearchNotice = tr('Showing {shown} of {total} local results', { shown: files.length, total: reply.total });
+                } else error = tr('Local file search unavailable');
+                accept(token);
+            });
+        } else if (intent.mode === 'filter') {
+            if (!Filters.filterMenu(clean)) fileSearchNotice = tr('Choose an example to complete the filter');
+            accept(token);
+        } else if (intent.mode === 'assistant') {
+            if (!askDraftAvailable) error = tr('Pentad chat is unavailable');
+            accept(token);
+        } else if (clean === 'cb' || clean.startsWith('cb ')) {
             requestLatest('clipboard-list', { operation: 'clipboard-list' }, result => {
                 if (!session.current(token)) return;
                 applyClipboardReply(result);
@@ -626,8 +670,8 @@ QtObject {
         } else {
             accept(token);
             // Files arrive as a second wave so applications never wait for the file search.
-            if (clean.length >= 2 && !/^[=?>]/.test(clean)) findFiles(clean, token);
-            askSources(clean, token);
+            if (intent.mode === 'all' && clean.length >= 2) findFiles(clean, token);
+            if (intent.mode === 'all') askSources(clean, token);
         }
     }
     // The live index answers when installed; plocate and fd (through the Python helper) otherwise.
@@ -701,6 +745,7 @@ QtObject {
         if (result?.category === 'app' && appWindowsFor(result).length > 1) return tr('Choose a window');
         if (result?.category === 'window' || appWindowFor(result)) return tr('Switch to');
         if (result?.category === 'command') return tr('Run');
+        if (result?.category === 'filter' || result?.category === 'assistant') return result.actions[0].label;
         if (result?.category === 'source') return tr(result.actions[0]?.label || 'Open');
         return result?.category === 'app' || result?.category === 'file' ? tr('Open')
             : result?.category === 'web' ? tr('Search')
@@ -715,7 +760,7 @@ QtObject {
         }
         return ({ app: tr('Apps'), calc: tr('Calculator'),
             clipboard: tr('Clipboard'), emoji: 'Emoji', file: tr('Files'),
-            web: tr('Web search'), window: tr('Windows'), command: tr('Commands'),
+            web: tr('Web search'), window: tr('Windows'), command: tr('Commands'), filter: tr('Search filters'), assistant: tr('Assistant'),
             source: result.group || '' })[result.category] || '';
     }
     // External search is deliberately outside ranking, launch history and default Enter.
@@ -774,6 +819,12 @@ QtObject {
         if (index !== undefined) selectedIndex = index;
         const result = selectedResult;
         if (!result) return false;
+        if (result.category === 'filter' || result.category === 'assistant') {
+            const chosen = result.actions[0];
+            if (chosen.id === 'fill-filter' || chosen.id === 'fill-ask') { page = 'results'; query = chosen.data.query; return true; }
+            if (chosen.id === 'ask-draft') return openAssistantDraft(chosen.data.text);
+            return false;
+        }
         if (['window', 'command', 'source'].includes(result.category)) return runResult(result, 0);
         const revealPlan = reveal && result.category === 'file' ? Search.fileRevealCommands(result) : null;
         if (reveal && result.category === 'file' && !revealPlan) {
@@ -836,6 +887,27 @@ QtObject {
             request({ operation: remove ? 'delete-clip' : 'copy-clip', id: result.preview.metadata.ID }, done);
         } else request({ operation: 'copy-text', text: result.category === 'file' ? result.preview.path : result.actions[0].data.text }, done);
         return true;
+    }
+    // Only the selected row calls this. The left panel opens a new, unsent draft on this
+    // output; the ordinary composer still owns the Send button, model selection and policy.
+    function openAssistantDraft(words) {
+        if (!askDraftAvailable || !visible || pending || choosingWindowsFor || !words || query !== rankedQuery
+            || !outputName || !services.popups || typeof services.toolWorkspace.requestAssistantThread !== 'function') return false;
+        if (!Quickshell.screens.some(screen => screen.name === outputName)) return false;
+        const output = outputName;
+        // Wait until Spotlight releases its exclusive layer. This also invalidates a
+        // handoff if Spotlight reopens or the target output is disconnected.
+        return handOff(() => {
+            if (!askDraftAvailable) return;
+            const assistant = services.assistant;
+            const thread = assistant.start();
+            if (!thread) return;
+            assistant.rememberReply(thread, words, false);
+            if (!services.toolWorkspace.requestAssistantThread(thread, output)) {
+                assistant.forget(thread); return;
+            }
+            services.popups.open('left', output);
+        });
     }
     function remember(result) {
         if (!Dispatch.remembered(result.id) || services.preview || services.safeMode) return;

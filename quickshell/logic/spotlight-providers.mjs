@@ -1,5 +1,6 @@
 import { fileUri } from './local-file-uri.mjs';
 import { detectIntent } from './spotlight-intent.mjs';
+import { parseFileQuery, filterMenu, assistantText, filterSuggestionEntries } from './spotlight-filters.mjs';
 
 const MAX_QUERY = 256;
 const MAX_APPS = 2000;
@@ -342,6 +343,10 @@ export function searchFileEntries(query, entries, rankedFor = '') {
   const clean = typeof query === 'string' ? query.toLowerCase().trim().slice(0, MAX_QUERY) : '';
   const terms = clean.split(/\s+/).filter(Boolean);
   if (!terms.length || !Array.isArray(entries)) return [];
+  // Explicit filters are applied by the local metadata helper before its cap. Never
+  // reuse previous query results, even transiently, for a different filter.
+  const advanced = parseFileQuery(query);
+  if (advanced.local && (!advanced.ok || rankedFor !== String(query).trim())) return [];
   const list = entries.slice(0, MAX_FILES);
   const ranked = typeof rankedFor === 'string' && rankedFor.toLowerCase().trim() === clean
     && list.length > 0 && list.every(entry => entry && Number.isFinite(entry.score));
@@ -349,7 +354,7 @@ export function searchFileEntries(query, entries, rankedFor = '') {
   for (const entry of list) {
     if (!entry || typeof entry.path !== 'string' || typeof entry.name !== 'string' || !entry.path.startsWith('/')) continue;
     const name = entry.name.toLowerCase();
-    if (!ranked && !terms.every(term => name.includes(term))) continue;
+    if (advanced.local && !ranked || !ranked && !terms.every(term => name.includes(term))) continue;
     const start = name.startsWith(terms[0]) ? 3 : name.includes(` ${terms[0]}`) || name.includes(`_${terms[0]}`)
       || name.includes(`-${terms[0]}`) ? 2 : 0;
     const depth = Math.min(9, (entry.folder || '').split('/').length);
@@ -374,6 +379,61 @@ export function createFilesProvider(initialEntries = [], rankedFor = '') {
     matches(query) { return query.trim().length >= 2; },
     setEntries(value, query = '') { entries = Array.isArray(value) ? value.slice(0, MAX_FILES) : []; answered = query; },
     search(query, signal) { return Promise.resolve(signal?.aborted ? [] : searchFileEntries(query, entries, answered)); },
+  };
+}
+
+// A contextual guide is a local result list, not a second toolbar. Activating a guide row
+// fills a query example; it never opens a provider or transmits text.
+export function createFilterProvider(text = source => source) {
+  return {
+    id: 'filters', category: 'filter',
+    matches: query => filterMenu(query) || detectIntent(query).mode === 'filter',
+    search(query, signal) {
+      if (signal?.aborted) return Promise.resolve([]);
+      const entries = filterSuggestionEntries(query);
+      const icons = {
+        kind: 'material/media/description-symbolic.svg', ext: 'material/tools/filter-list-symbolic.svg',
+        name: 'material/media/search-symbolic.svg', in: 'material/tools/folder-open-symbolic.svg',
+        modified: 'material/tools/schedule-symbolic.svg', size: 'material/tools/filter-list-symbolic.svg',
+        exclude: 'material/tools/remove-symbolic.svg', ask: 'material/tools/chat-bubble-symbolic.svg',
+        commands: 'spotlight/apps.svg', calculator: 'material/tools/filter-list-symbolic.svg', clipboard: 'spotlight/clipboard.svg'
+      };
+      return Promise.resolve(entries.map((entry, index) => ({
+        id: 'filter-' + index, category: 'filter', title: entry.example, subtitle: text(entry.label),
+        icon: 'asset:' + icons[entry.key], score: 100 - index,
+        actions: [action('fill-filter', text(['ask', 'commands', 'calculator', 'clipboard'].includes(entry.key) ? 'Use mode' : 'Use filter'), 'Enter', { query: entry.query || entry.example })],
+        preview: { type: 'text', content: text(entry.hint), metadata: { [text('Example')]: entry.example } },
+      })));
+    },
+  };
+}
+
+// Ask is an explicit new-chat draft, not a live inference provider. The service revalidates
+// the route on activation; a passive suggestion never invokes a model.
+export function createAssistantDraftProvider(enabled, text = source => source) {
+  return {
+    id: 'assistant-draft', category: 'assistant',
+    matches(query) {
+      if (!enabled) return false;
+      const intent = detectIntent(query);
+      if (intent.mode === 'assistant') return true;
+      const clean = intent.cleanQuery;
+      return intent.mode === 'all' && !intent.isMathExpression && clean.length >= 5
+        && /\S\s+\S/.test(clean) && !/^(?:~?\/|\w+:\/\/)/.test(clean);
+    },
+    search(query, signal) {
+      if (signal?.aborted || !this.matches(query)) return Promise.resolve([]);
+      const explicit = assistantText(query);
+      const words = explicit === null ? query.trim() : explicit;
+      const missing = !words;
+      return Promise.resolve([{ id: 'assistant-draft', category: 'assistant', title: text('Ask Pentad'),
+        subtitle: text(missing ? 'Type a question after ask:' : 'Open an unsent chat draft'),
+        icon: 'asset:material/tools/chat-bubble-symbolic.svg', score: -10,
+        actions: [action(missing ? 'fill-ask' : 'ask-draft', text(missing ? 'Type question' : 'Open draft'), 'Enter',
+          missing ? { query: 'ask: ' } : { text: words })],
+        preview: { type: 'text', content: words || text('Type a question after ask:'), metadata: {
+          [text('Assistant')]: text('Nothing is sent until you press Send in chat.') } } }]);
+    },
   };
 }
 

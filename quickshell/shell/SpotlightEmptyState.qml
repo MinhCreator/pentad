@@ -12,6 +12,8 @@ Column {
     property string action: ""
     property bool searching: false
     property bool pending: false
+    property bool localFiles: false
+    property bool failed: false
     signal triggered()
     readonly property var message: ({
         missing: ['Clipboard needs setup', 'Install the missing clipboard tools.'],
@@ -44,8 +46,17 @@ Column {
         PentadText {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: root.services.text(root.searching ? 'Searching…' : 'No results')
+            text: root.services.text(root.searching ? 'Searching…' : root.failed && root.localFiles ? 'Local search failed'
+                : root.localFiles ? 'No matching local files' : 'No results')
             color: Theme.tokens.textMuted
+            wrapMode: Text.WordWrap
+        }
+        PentadText {
+            width: parent.width
+            visible: root.localFiles && !root.searching && !root.failed
+            horizontalAlignment: Text.AlignHCenter
+            text: root.services.text('Try another filter or widen the folder.')
+            role: 'caption'; color: Theme.tokens.textMuted
             wrapMode: Text.WordWrap
         }
     }

@@ -219,6 +219,222 @@ def find_files(query, home, config_home):
             break
     return files
 
+# Explicit operator queries use a bounded, local metadata walk. Unlike the name-only
+# fallback, all predicates apply before ranking/capping. A scan that hits its budget is
+# marked partial rather than silently pretending to cover the home directory.
+ADVANCED_KINDS = {
+    'image': 'png jpg jpeg gif webp bmp svg avif tif tiff ico',
+    'video': 'mp4 mkv webm mov avi m4v', 'audio': 'mp3 flac ogg opus wav m4a aac',
+    'pdf': 'pdf', 'archive': 'zip tar gz xz zst 7z rar bz2',
+    'text': 'txt md json csv log conf ini toml yaml yml xml html css js mjs ts py sh qml c h cpp rs go java lua',
+    'document': 'odt doc docx rtf ods xls xlsx odp ppt pptx epub',
+}
+ADVANCED_SUFFIXES = {ext: kind for kind, extensions in ADVANCED_KINDS.items() for ext in extensions.split()}
+ADVANCED_SKIP = {'node_modules', '__pycache__'}
+ADVANCED_REMOTE = {'nfs', 'nfs4', 'cifs', 'smb3', 'smbfs', '9p', 'afs', 'ceph', 'coda', 'davfs', 'autofs', 'fuse'}
+ADVANCED_SCAN_LIMIT = 100_000
+ADVANCED_SECONDS = 1.2
+
+
+def advanced_mounts():
+    """Never touch explicitly mounted remote/automount trees, including FUSE."""
+    blocked = []
+    with open('/proc/self/mountinfo', encoding='utf-8', errors='surrogateescape') as mounts:
+        for line in mounts:
+            fields, _, fs = line.partition(' - ')
+            fs = fs.partition(' ')[0]
+            parts = fields.split()
+            if len(parts) < 5 or not (fs.startswith('fuse.') or fs in ADVANCED_REMOTE):
+                continue
+            blocked.append(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), parts[4]))
+    return blocked
+
+
+def under(path, parent):
+    return path == parent or path.startswith(parent.rstrip('/') + '/')
+
+
+def visible_home_folders(home, limit=40):
+    """Offer real, visible first-level folders; localized names stay unchanged."""
+    home = os.path.abspath(home)
+    blocked = advanced_mounts()
+    if any(under(home, point) for point in blocked):
+        return []
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    result = []
+    fd = os.open(home, flags)
+    try:
+        with os.scandir(fd) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 10000:
+                    break
+                name = entry.name
+                if name.startswith('.') or name in ADVANCED_SKIP or any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or len(name) > 192:
+                    continue
+                if any(under(home + '/' + name, point) for point in blocked):
+                    continue
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        result.append(name)
+                except OSError:
+                    continue
+    finally:
+        os.close(fd)
+    return sorted(result, key=lambda value: (value.casefold(), value))[:limit]
+
+
+def advanced_filter_spec(filters):
+    if not isinstance(filters, list) or not 1 <= len(filters) <= 16:
+        raise ValueError('Invalid file filters')
+    result = []
+    for item in filters:
+        if not isinstance(item, dict) or set(item) != {'key', 'value', 'negate'} or type(item['negate']) is not bool:
+            raise ValueError('Invalid file filter')
+        key, value, negate = item['key'], item['value'], item['negate']
+        if key in ('term', 'name', 'in', 'kind'):
+            if not isinstance(value, str) or not 1 <= len(value) <= 192 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise ValueError('Invalid text filter')
+            value = value.casefold()
+            if key == 'kind' and value not in {*ADVANCED_KINDS, 'file', 'folder', 'other'}:
+                raise ValueError('Invalid file kind')
+            if key == 'in' and any(not part or part.startswith('.') or part in ADVANCED_SKIP for part in value.split('/')):
+                raise ValueError('Invalid folder scope')
+        elif key == 'ext':
+            if not isinstance(value, list) or not 1 <= len(value) <= 12 or not all(isinstance(ext, str) and re.fullmatch(r'[a-z0-9][a-z0-9+_-]{0,15}', ext) for ext in value):
+                raise ValueError('Invalid extension')
+        elif key == 'size':
+            if not isinstance(value, dict) or set(value) != {'op', 'bytes'} or value['op'] not in ('<', '<=', '>', '>=', '=') or type(value['bytes']) is not int or not 0 <= value['bytes'] <= 2**53 - 1:
+                raise ValueError('Invalid size filter')
+        elif key == 'modified':
+            if not isinstance(value, dict) or not value or not set(value) <= {'min', 'max'} or not all(type(v) is int and 0 <= v <= 2**53 - 1 for v in value.values()) or ('min' in value and 'max' in value and value['min'] >= value['max']):
+                raise ValueError('Invalid date filter')
+        else:
+            raise ValueError('Unknown file filter')
+        result.append((key, value, negate))
+    return result
+
+
+def advanced_find_files(filters, home, *, seconds=ADVANCED_SECONDS, entry_limit=ADVANCED_SCAN_LIMIT):
+    import operator
+    spec = advanced_filter_spec(filters)
+    home = os.path.abspath(home)
+    blocked = advanced_mounts()  # fail closed when mount information cannot be read
+    if any(under(home, point) for point in blocked):
+        return dict(ok=True, files=[], partial=False, total=0)
+    # Scope is relative to home; only descend into matching path components for positive `in:`.
+    positive_folders = [value for key, value, negate in spec if key == 'in' and not negate]
+    negative_folders = [value for key, value, negate in spec if key == 'in' and negate]
+    if positive_folders and any(not under(a, b) and not under(b, a) for a in positive_folders for b in positive_folders):
+        return dict(ok=True, files=[], partial=False, total=0)
+    compare = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge, '=': operator.eq}
+    matches = []
+    words = [value for key, value, negate in spec if key in ('name', 'term') and not negate]
+    # Keep only the best candidate window while traversing; the total is independent of
+    # the result cap, and every encountered candidate still receives all predicates.
+    def order(item):
+        name = item['name'].casefold()
+        return (-sum(3 if name == word else 2 if name.startswith(word) else 1 if word in name else 0 for word in words),
+                -item['modified'], item['path'].casefold(), item['path'])
+    total = seen = 0
+    partial = False
+    deadline = time.monotonic() + seconds
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+    def limit_hit():
+        return seen >= entry_limit or time.monotonic() >= deadline
+
+    def walk(fd, relative='', depth=0):
+        nonlocal seen, partial, total
+        if depth >= 64:
+            partial = True
+            return
+        try:
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    if limit_hit():
+                        partial = True
+                        return
+                    seen += 1
+                    name = entry.name
+                    if name.startswith('.') or name in ADVANCED_SKIP or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+                        continue
+                    rel = relative + '/' + name if relative else name
+                    path = home + '/' + rel
+                    if any(under(path, point) for point in blocked):
+                        continue
+                    folded = rel.casefold()
+                    if any(under(folded, folder) for folder in negative_folders):
+                        continue
+                    if positive_folders and not all(under(folded, folder) or under(folder, folded) for folder in positive_folders):
+                        continue
+                    # No symlink follow, no special files; open directories relative to the already pinned parent.
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        partial = True
+                        continue
+                    directory = stat.S_ISDIR(info.st_mode)
+                    if not directory and not stat.S_ISREG(info.st_mode):
+                        continue
+                    parent = relative.casefold()
+                    extension = Path(name).suffix[1:].casefold()
+                    kind = 'folder' if directory else ADVANCED_SUFFIXES.get(extension, 'other')
+                    matches_all = True
+                    for key, value, negate in spec:
+                        if key == 'term':
+                            match = value in folded
+                        elif key == 'name':
+                            match = value in name.casefold()
+                        elif key == 'kind':
+                            match = not directory if value == 'file' else kind == value
+                        elif key == 'ext':
+                            match = not directory and extension in value
+                        elif key == 'in':
+                            match = under(parent, value)
+                        elif key == 'size':
+                            if directory:
+                                matches_all = False
+                                break
+                            match = compare[value['op']](info.st_size, value['bytes'])
+                        else:
+                            modified = int(info.st_mtime * 1000)
+                            match = value.get('min', 0) <= modified < value.get('max', 2**53 - 1)
+                        if match == negate:
+                            matches_all = False
+                            break
+                    if matches_all:
+                        total += 1
+                        matches.append(dict(path=path, name=name, folder='~/' + relative if relative else '~', directory=directory,
+                                            size=info.st_size, modified=int(info.st_mtime * 1000)))
+                        if len(matches) >= 2 * MAX_FILES:
+                            matches.sort(key=order)
+                            del matches[MAX_FILES:]
+                    if directory:
+                        # Reopen by name with no-follow. If it changed into a link it cannot escape.
+                        try:
+                            child = os.open(name, flags, dir_fd=fd)
+                        except OSError:
+                            partial = True
+                            continue
+                        try:
+                            current = os.fstat(child)
+                            if (current.st_dev, current.st_ino) == (info.st_dev, info.st_ino):
+                                walk(child, rel, depth + 1)
+                            else:
+                                partial = True
+                        finally:
+                            os.close(child)
+        except OSError:
+            partial = True
+
+    fd = os.open(home, flags)
+    try:
+        walk(fd)
+    finally:
+        os.close(fd)
+    matches.sort(key=order)
+    return dict(ok=True, files=[dict(item, score=MAX_FILES - index) for index, item in enumerate(matches[:MAX_FILES])], partial=partial, total=total)
+
 SOURCE_OUTPUT_LIMIT = 4 * 1024 * 1024
 
 def valid_argv(argv):
@@ -342,6 +558,10 @@ def handle(request, state_root, emoji_path, cache=None):
             except (ValueError, OSError, subprocess.SubprocessError):
                 pass
         return dict(ok=True, layouts=layouts)
+    if operation == 'folder-choices':
+        return dict(ok=True, folders=visible_home_folders(Path.home()))
+    if operation == 'files-advanced':
+        return advanced_find_files(request.get('filters'), Path.home())
     if operation == 'files':
         query = request.get('query')
         if not isinstance(query, str):

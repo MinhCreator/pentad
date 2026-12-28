@@ -41,6 +41,7 @@ Surfaces use Pentad theme tokens and Geist, without outlines or accent fills. Th
 | Tab, Ctrl+K, right-click result, ⋯ | Open the actions menu |
 | ← / → (home) | Walk the home tiles |
 | Ctrl+Space | Open selected result details |
+| Ctrl+F | Open or close the file filter guide; ↑↓ / Tab choose a category or value |
 | Ctrl+Shift+P | Pin/unpin an application |
 | Ctrl+C | Copy a supported result when no input or preview text is selected |
 | Ctrl+Delete | Delete selected clipboard entry |
@@ -51,6 +52,27 @@ Pinned applications and how often and how recently each result was chosen are st
 Details open on demand in the same panel: application description/executable, calculator expression/result, emoji shortcode/Unicode, or clipboard text/image. Clipboard images are decoded lazily: the last eight stay in memory until Spotlight closes, so returning to one shows it at once, and once a picture loads the next image entry in the direction of travel is decoded ahead. Closing or changing the query invalidates stale previews and action completions. Result widgets remain stable during arrow navigation, with a 140ms moving selection marker. Panel expansion takes 180ms and page transitions 160ms; external entry/exit uses shared surface motion. GTK reduced motion disables transitions.
 
 Clipboard requires `cliphist` and `wl-copy`, with a clipboard watcher configured in the session. Native clipboard calls are binary-safe, use argv directly and have an 800ms watchdog. History refreshes on each clipboard query. Provider failures do not prevent other searches.
+
+## Local file filters and assistant
+
+For everyday use, click **Filters** beside the search field or press **Ctrl+F**. Choose a file type, modification time, size, or a real folder from your home directory (including localized folder names). Choose a different folder by typing its relative path. The current filter appears as a plain-language chip, and the query field remains ordinary text. Add more filters to combine them. Click an active chip to remove only that filter, or use the Remove filter rows in the guide; with an empty field, Backspace removes the last filter. Escape closes the guide without closing Spotlight or applying a change.
+
+For power users, type **/** to browse syntax examples using arrow keys and Enter. Incomplete filters such as `kind:` suggest valid values. Selecting an example fills the field; it does not open a file automatically.
+
+| Filter | Example |
+| --- | --- |
+| File kind | `kind:pdf`, `kind:image`, `kind:folder` |
+| Extensions | `ext:png,jpg` |
+| File name | `name:"summer trip"` |
+| Folder under Home | `in:Downloads`, `in:"My Pictures"` |
+| Last modified | `modified:today`, `modified:yesterday`, `modified:week`, `modified:2026-01-01..2026-01-31` |
+| Date boundaries | `after:2026-01-01`, `before:2026-02-01` |
+| File size | `size:>100MB`, `size:<=2MiB` |
+| Exclusions | `kind:pdf -draft -in:Downloads` |
+
+Combine filters with spaces (all must match). A quoted phrase or a negated word also switches to local file search. The `kind` filter uses known file extensions, not content inspection. `modified:week` covers today and the previous six calendar days in your local timezone. The advanced metadata walk runs off the UI thread, checks matches before applying the 60-result limit, and stays inside Home, excluding hidden files, symlinks, remote/automount trees, node_modules and __pycache__. A time/entry/permission limit is reported as partial results. No query is sent to web search or assistant services.
+
+Type `ask: <question>` to open an unsent draft in Pentad chat (when available). Ordinary multiword searches can also show **Ask Pentad** as the last result; explicitly selecting it opens a new draft rather than sending your text. Nothing is sent to an AI model until you press Send in the chat. File-filter queries intentionally do not show this suggestion.
 
 ## Commands
 

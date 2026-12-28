@@ -428,6 +428,9 @@ Item {
         function onPickedChanged() { if (root.toolState.picked) Qt.callLater(root.consumePicked); }
     }
     Component.onCompleted: Qt.callLater(root.consumePicked)
+    function revealAssistantDraft() {
+        if (stashSection.engaged) stashSection.settle(0, Qt.OtherFocusReason, false);
+    }
     function showCatalog() {
         root.toolState.selectedTool = '';
         root.ingressError = '';

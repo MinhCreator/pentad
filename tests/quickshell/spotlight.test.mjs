@@ -33,7 +33,7 @@ test('Spotlight keys route emoji navigation while preserving text editing and ot
   const Qt = { NoModifier: 0, ControlModifier: 1, ShiftModifier: 2, AltModifier: 4 };
   for (const [, key] of handler.matchAll(/Qt\.(Key_\w+)/g)) if (!(key in Qt)) Qt[key] = 100 + Object.keys(Qt).length;
   const moves = [];
-  const context = vm.createContext({ Qt, emojiMode: true, home: false, homeTileCount: 0, browseAll: false,
+  const context = vm.createContext({ Qt, emojiMode: true, home: false, homeTileCount: 0, browseAll: false, guideOpen: false, guideTokens: [],
     Dispatch: { restoreHomeTile }, homeTileBookmark: { id: '', index: 0 },
     activeContent: { resultList: { positionViewAtBeginning() {}, revealSelection() {} } },
     openMenu() { moves.push('menu'); },

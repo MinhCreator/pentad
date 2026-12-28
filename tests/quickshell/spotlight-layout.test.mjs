@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { keyboardLayoutState, otherLayoutQueries } from '../../quickshell/logic/keyboard-layout.mjs';
 import * as Search from '../../quickshell/logic/spotlight-providers.mjs';
 import * as Sources from '../../quickshell/logic/spotlight-sources.mjs';
+import * as Intent from '../../quickshell/logic/spotlight-intent.mjs';
 import * as Dispatch from '../../quickshell/logic/spotlight-dispatch.mjs';
 
 const keyboard = (index, layout = 'us,ua', variant = '') => keyboardLayoutState(JSON.stringify({
@@ -81,7 +82,7 @@ const body = ['accept', 'settleQuery', 'search'].map(name =>
 async function run(layoutFallback, windowsEnabled = true) {
   const calls = [];
   const ctx = vm.createContext({
-    Search, Sources, Dispatch, console, query: text, visible: true, choosingWindowsFor: null,
+    Search, Sources, Dispatch, Intent, askDraftAvailable: false, console, query: text, visible: true, choosingWindowsFor: null,
     session: new Dispatch.LauncherSession(), dispatcher: Dispatch.createSearchDispatcher([]),
     services: { config: { documents: { spotlight: { layoutFallback } } }, desktop: { keyboardLayoutValue: keyboard(1) } },
     windows: [window], windowsEnabled, catalog: [browser], commands: [], clipboard: [], emojiRecords: {}, emojiOptions: {},

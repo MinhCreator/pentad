@@ -121,6 +121,8 @@ export function rankResults(results, history, home = false, now = Date.now()) {
     }
     if (a.category === 'calc' && b.category !== 'calc') return -1;
     if (b.category === 'calc' && a.category !== 'calc') return 1;
+    if (a.category === 'assistant' && b.category !== 'assistant') return 1;
+    if (b.category === 'assistant' && a.category !== 'assistant') return -1;
     if (a.category === 'web' && b.category !== 'web') return 1;
     if (b.category === 'web' && a.category !== 'web') return -1;
     if (!!a.layoutQuery !== !!b.layoutQuery) return a.layoutQuery ? 1 : -1;

@@ -41,6 +41,27 @@ QtObject {
         return value;
     }
 
+    // An explicitly selected Spotlight assistant result opens a NEW draft on the owning
+    // output. Do not overwrite any existing first-message, reply, file or tool drafts.
+    property var requestedAssistantThread: null
+    property Timer assistantRequestTimeout: Timer {
+        interval: 3000
+        onTriggered: root.requestedAssistantThread = null
+    }
+    onRequestedAssistantThreadChanged: if (requestedAssistantThread) assistantRequestTimeout.restart(); else assistantRequestTimeout.stop()
+    function requestAssistantThread(id, output) {
+        if (!id || !output || requestedAssistantThread) return false;
+        selectedTool = '';
+        requestedAssistantThread = { id: id, output: output };
+        return true;
+    }
+    function takeAssistantThread(output) {
+        if (!requestedAssistantThread || requestedAssistantThread.output !== output) return '';
+        const id = requestedAssistantThread.id;
+        requestedAssistantThread = null;
+        return id;
+    }
+
     // Counts showActivity() requests: every left panel turns to its Activity feed on a new one. A panel
     // built just after the request (the popup opens it) reads activityRequestedAt instead.
     property int activityRequest: 0

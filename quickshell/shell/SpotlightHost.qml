@@ -7,6 +7,8 @@ import qs.theme
 import qs.components
 import qs.features.sidebar as Sidebar
 import '../logic/spotlight-providers.mjs' as Search
+import '../logic/spotlight-intent.mjs' as Intent
+import '../logic/spotlight-filters.mjs' as Filters
 import '../logic/quick-look.mjs' as Preview
 import '../logic/spotlight-apps.mjs' as Apps
 import '../logic/spotlight-dispatch.mjs' as Dispatch
@@ -30,7 +32,100 @@ PanelWindow {
         activeContent?.pickAt(pointerPosition)
     // The full apps button changes presentation. Moving through home never changes modes.
     property bool browseAll: false
-    readonly property bool home: spotlight.page !== 'details' && !spotlight.choosingWindowsFor && !emojiMode && !browseAll
+    property string guideStage: ''
+    readonly property bool guideOpen: guideStage !== ''
+    property var guideTokens: []
+    property string guideText: ''
+    property string guideExpected: ''
+    property var guidePending: ({ text:'', filters:[] })
+    property string guideValidation: ''
+    property var guideFolders: []
+    property int guideGeneration: 0
+    readonly property var guideRows: Filters.guideChoices(guideStage, guidePending.filters,
+        (source, args) => services.text(source,args), guideFolders)
+    readonly property var activeGuide: activeContent?.filterGuide || null
+    function filterLabel(raw) {
+        return Filters.localFilterLabel(raw, (source,args) => services.text(source,args));
+    }
+    function clearGuidedFilters() {
+        guideTokens = []; guideText = ''; guideExpected = '';
+    }
+    function editSearch(text) {
+        if (guideOpen) closeGuide();
+        if (!guideTokens.length) { spotlight.query = text; return; }
+        guideText = text;
+        guideExpected = Filters.composeGuidedQuery(guideText, guideTokens);
+        spotlight.query = guideExpected;
+    }
+    function openGuide() {
+        if (guideOpen) { closeGuide(); return; }
+        if (spotlight.page !== 'results') spotlight.back();
+        const mode = Intent.detectIntent(spotlight.query).mode;
+        guidePending = guideTokens.length ? {text:guideText,filters:guideTokens.slice()}
+            : mode === 'file' || mode === 'all' ? Filters.splitGuidedQuery(spotlight.query) : {text:'',filters:[]};
+        guideValidation = '';
+        guideStage = 'root';
+        activeGuide?.reset();
+        search?.forceActiveFocus();
+    }
+    function closeGuide() {
+        guideStage = ''; guideValidation = ''; guideGeneration++;
+        search?.forceActiveFocus();
+    }
+    function commitGuide(text, tokens, removing) {
+        if (!removing && tokens.length && !Filters.validGuidedQuery(text,tokens)) {
+            guideValidation = services.text('Shorten the search or remove a filter.');
+            return;
+        }
+        guideTokens = tokens; guideText = text;
+        guideExpected = Filters.composeGuidedQuery(text,tokens);
+        const next = guideExpected;
+        if (!tokens.length) clearGuidedFilters();
+        closeGuide(); browseAll = false;
+        spotlight.query = next;
+        if (search) { search.cursorPosition = search.length; search.forceActiveFocus(); }
+    }
+    function removeGuided(index) {
+        if (index < 0 || index >= guideTokens.length) return;
+        commitGuide(guideText, guideTokens.filter((token, i) => i !== index), true);
+    }
+    function selectGuide(index) {
+        const row = guideRows[index];
+        if (!row) return;
+        if (row.action === 'category' && row.key === 'in') {
+            guideStage = 'loading-folders';
+            const token = ++guideGeneration;
+            const done = folders => {
+                if (guideStage !== 'loading-folders' || token !== guideGeneration) return;
+                guideFolders = folders; guideStage = 'in'; activeGuide?.reset();
+            };
+            if (typeof spotlight.requestGuideFolders === 'function') spotlight.requestGuideFolders(done);
+            else done([]);
+            return;
+        }
+        if (row.action === 'category' || row.action === 'back') {
+            guideStage = row.action === 'category' ? row.key : 'root';
+            activeGuide?.reset(); return;
+        }
+        if (row.action === 'custom') {
+            guideStage = 'custom'; guideValidation = '';
+            Qt.callLater(() => { if (guideStage === 'custom') activeGuide?.focusInput(); });
+            return;
+        }
+        if (row.action === 'remove') {
+            commitGuide(guidePending.text, guidePending.filters.filter((token,i)=>i!==row.index), true); return;
+        }
+        if (row.action === 'value') {
+            const filter = Filters.createGuidedFilter(row.key,row.value);
+            if (filter) commitGuide(guidePending.text,Filters.replaceGuidedFilter(guidePending.filters,filter));
+        }
+    }
+    function chooseFolder(folder) {
+        const filter = Filters.createGuidedFilter('in',folder.trim());
+        if (!filter) { guideValidation = services.text('Choose a relative folder inside Home.'); return; }
+        commitGuide(guidePending.text,Filters.replaceGuidedFilter(guidePending.filters,filter));
+    }
+    readonly property bool home: !guideOpen && spotlight.page !== 'details' && !spotlight.choosingWindowsFor && !emojiMode && !browseAll
         && !spotlight.query.trim() && spotlight.results.length > 0
     readonly property int sheetHeight: 8 * 44 + 32
     readonly property int homeTileCount: Math.min(6, spotlight.results.length)
@@ -63,11 +158,13 @@ PanelWindow {
         if (shown) {
             reveal = 1;
             browseAll = false;
+            clearGuidedFilters(); guideStage = '';
             homeTileBookmark = { id: '', index: 0 };
             // A fast reopen reuses the loaded field, possibly with focus still on a row.
             search?.forceActiveFocus();
         } else {
             fileSelection?.reset();
+            guideGeneration++;
             if (Motion.state > 0) fadeOut.start();
             else reveal = 0;
         }
@@ -107,6 +204,8 @@ PanelWindow {
     Connections {
         target: window.spotlight
         function onQueryChanged() {
+            if (window.guideOpen) window.closeGuide();
+            if (window.guideTokens.length && window.spotlight.query !== window.guideExpected) window.clearGuidedFilters();
             if (window.spotlight.query.trim()) {
                 window.browseAll = false;
                 window.homeTileBookmark = { id: '', index: 0 };
@@ -131,11 +230,11 @@ PanelWindow {
     }
     // Starts a typed mode from a chip: the field gets the prefix and keeps the focus.
     function typePrefix(prefix) {
-        browseAll = false; spotlight.query = prefix;
+        clearGuidedFilters(); closeGuide(); browseAll = false; spotlight.query = prefix;
         if (search) { search.cursorPosition = prefix.length; search.forceActiveFocus(); }
     }
     function showAllApps() {
-        browseAll = true; spotlight.runAction('mode-app');
+        clearGuidedFilters(); closeGuide(); browseAll = true; spotlight.runAction('mode-app');
         if (search) search.forceActiveFocus();
     }
 
@@ -166,6 +265,23 @@ PanelWindow {
         const shift = !!(event.modifiers & Qt.ShiftModifier);
         const alt = !!(event.modifiers & Qt.AltModifier);
         if (search?.inputMethodComposing) return;
+        if (ctrl && !shift && !alt && event.key === Qt.Key_F) {
+            if (!event.isAutoRepeat) openGuide();
+            event.accepted = true; return;
+        }
+        if (guideOpen) {
+            if (event.key === Qt.Key_Escape) closeGuide();
+            else if (guideStage !== 'custom' && [Qt.Key_Up,Qt.Key_Down,Qt.Key_Tab,Qt.Key_Backtab].includes(event.key))
+                activeGuide?.move(event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && shift) ? -1 : 1);
+            else if (guideStage !== 'custom' && [Qt.Key_Return,Qt.Key_Enter].includes(event.key)) {
+                if (!event.isAutoRepeat) selectGuide(activeGuide?.selected ?? 0);
+            } else return;
+            event.accepted = true; return;
+        }
+        if (event.key === Qt.Key_Backspace && guideTokens.length && !guideText && search?.activeFocus && !ctrl && !alt) {
+            if (!event.isAutoRepeat) removeGuided(guideTokens.length-1);
+            event.accepted = true; return;
+        }
         const rowFocus = resultKeys?.activeFocus;
         const space = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier;
         if (event.key === Qt.Key_Escape) {
@@ -375,6 +491,7 @@ PanelWindow {
                 readonly property alias fileSelection: selectionBar
                 readonly property alias emojiPicker: emojiGrid
                 readonly property alias resultList: list
+                readonly property alias filterGuide: filterGuide
                 function childAtScene(item, point) {
                     const local = item.mapFromItem(null, point);
                     return item.contains(local) ? item.childAt(local.x, local.y) : null;
@@ -387,7 +504,7 @@ PanelWindow {
                         if (index !== undefined) window.spotlight.actionIndex = index;
                         return;
                     }
-                    if (window.spotlight.page !== 'results') return;
+                    if (window.spotlight.page !== 'results' || window.guideOpen) return;
                     let index = -1;
                     if (window.emojiMode) {
                         index = emojiGrid.indexAtScene(point);
@@ -457,7 +574,7 @@ PanelWindow {
                             Accessible.description: (entry.pinned ? window.services.text('Pinned. ') : '')
                                 + (entry.result.subtitle || '')
                             leftPadding: Metrics.space2; rightPadding: Metrics.space2; topPadding: 0; bottomPadding: 0
-                            onClicked: window.spotlight.activate(entry.at)
+                            onClicked: { window.spotlight.activate(entry.at); if (entry.result.category === 'filter' || entry.result.actions?.[0]?.id === 'fill-ask') search.forceActiveFocus(); }
                             // A file drags out into any app; a click without movement still opens it.
                             Loader {
                                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: parent.right; rightMargin: 72 }
@@ -538,9 +655,10 @@ PanelWindow {
                                         width: Math.max(0, parent.width - title.width - parent.spacing)
                                         // The description belongs to the selected row only, and only without the preview.
                                         visible: width > 24 && text.length > 0
-                                        text: entry.selected && !body.previewing && ['app', 'calc', 'emoji', 'window', 'command', 'source'].includes(entry.result.category)
+                                        text: entry.result.category === 'filter' || (entry.selected && !body.previewing && ['app', 'calc', 'emoji', 'window', 'command', 'source', 'assistant'].includes(entry.result.category))
                                             ? entry.result.subtitle || '' : ''
                                         color: Theme.tokens.textMuted
+                                        role: entry.result.category === 'filter' ? 'caption' : 'body'
                                         textFormat: Text.PlainText; wrapMode: Text.NoWrap; elide: Text.ElideRight
                                     }
                                 }
@@ -649,10 +767,11 @@ PanelWindow {
                             id: home
                             x: 10; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36
                             focusPolicy: Qt.NoFocus
-                            readonly property bool nested: window.spotlight.page === 'details' || window.browseAll
+                            readonly property bool nested: window.guideOpen || window.spotlight.page === 'details' || window.browseAll
                             Accessible.name: nested ? window.services.text('Back') : window.services.text('Search')
                             onClicked: {
-                                if (!window.spotlight.back()) window.browseAll = false;
+                                if (window.guideOpen) window.closeGuide();
+                                else if (!window.spotlight.back()) window.browseAll = false;
                                 search.forceActiveFocus();
                             }
                             background: ContinuousSurface {
@@ -677,13 +796,13 @@ PanelWindow {
                             width: Math.max(0, modes.x - x - 8); height: 44
                             leftPadding: 0; rightPadding: 0
                             font.pixelSize: dock.narrow ? Metrics.textSection : Metrics.textTitle
-                            placeholderText: dock.narrow ? window.services.text('Search')
-                                : window.services.text('Search apps, files and windows, or type > for commands')
-                            text: window.spotlight.query; maximumLength: 256
+                            placeholderText: window.guideTokens.length ? window.services.text('Search files')
+                                : dock.narrow ? window.services.text('Search') : window.services.text('Search apps, files and windows')
+                            text: window.guideTokens.length ? window.guideText : window.spotlight.query; maximumLength: Math.max(0, 256 - (window.guideTokens.length ? window.guideTokens.map(token=>token.raw.length+1).reduce((a,b)=>a+b,0) : 0))
                             // A snippet keyword typed here is a search, so it is not expanded (tools/pentad_snippets.py).
                             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
                             background: Item {}
-                            onTextEdited: window.spotlight.query = text
+                            onTextEdited: window.editSearch(text)
                             Keys.priority: Keys.BeforeItem
                             Keys.onPressed: event => window.handleKey(event)
                         }
@@ -692,6 +811,36 @@ PanelWindow {
                             objectName: 'spotlight-categories'
                             anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
                             spacing: Metrics.space1
+                            ToolButton {
+                                id: filterButton
+                                objectName: 'spotlight-filter-control'
+                                readonly property bool showText: dock.width >= 520
+                                width: showText ? filterButtonContent.implicitWidth + 18 : 36
+                                height: 36; focusPolicy: Qt.NoFocus
+                                Accessible.name: window.services.text('Filters (Ctrl+F)')
+                                onClicked: window.openGuide()
+                                PentadHint { text: filterButton.Accessible.name; shown: filterButton.hovered }
+                                background: ContinuousSurface {
+                                    extent: height / 2; clipContent: false
+                                    fill: window.guideOpen || window.guideTokens.length || filterButton.down
+                                        ? Theme.tokens.layerSelected : filterButton.hovered ? Theme.tokens.layerHover : 'transparent'
+                                }
+                                contentItem: Row {
+                                    id: filterButtonContent
+                                    spacing: 6
+                                    PentadIcon {
+                                        anchors.verticalCenter: parent.verticalCenter; pixelSize: Metrics.statusIcon
+                                        source: Qt.resolvedUrl('../assets/icons/material/tools/filter-list-symbolic.svg')
+                                        color: window.guideOpen || window.guideTokens.length ? Theme.tokens.accent : Theme.tokens.textMuted
+                                    }
+                                    PentadText {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: filterButton.showText
+                                        text: window.services.text('Filters'); role: 'caption'
+                                        color: Theme.tokens.textStrong
+                                    }
+                                }
+                            }
                             ModeButton {
                                 label: window.services.text('All apps')
                                 iconSource: Qt.resolvedUrl('../assets/icons/spotlight/apps.svg')
@@ -731,25 +880,85 @@ PanelWindow {
                         readonly property int pad: 6
                         y: capsule.height + 8
                         width: parent.width
-                        height: body.height + 2 * pad
+                        height: body.height + filterBar.height + 2 * pad
                         fill: window.glassFill
                         extent: Metrics.attachedRadius; clipContent: false
                         castsShadow: true
                         Behavior on height { enabled: window.settled; PentadEffectsAnimation { speed: 'default' } }
+                        Flickable {
+                            id: filterBar
+                            objectName: 'spotlight-active-filters'
+                            x: card.pad + 6; y: card.pad
+                            width: card.width - 2 * x; height: window.guideTokens.length ? 40 : 0
+                            visible: height > 0
+                            clip: true
+                            contentWidth: filterChips.implicitWidth; contentHeight: height
+                            boundsBehavior: Flickable.StopAtBounds
+                            Row {
+                                id: filterChips
+                                spacing: 6; y: 4
+                                Repeater {
+                                    model: window.guideTokens
+                                    delegate: ToolButton {
+                                        id: filterChip
+                                        required property int index
+                                        required property var modelData
+                                        objectName: 'spotlight-active-filter-' + index
+                                        height: 30; width: Math.min(filterBar.width, filterChipContent.implicitWidth + 18)
+                                        focusPolicy: Qt.NoFocus
+                                        Accessible.name: window.services.text('Remove {filter}', {filter:window.filterLabel(modelData.raw)})
+                                        onClicked: window.removeGuided(index)
+                                        background: ContinuousSurface {
+                                            extent: height / 2; clipContent: false
+                                            fill: filterChip.down ? Theme.tokens.layerPressed : filterChip.hovered ? Theme.tokens.layerSelected : Theme.tokens.layerHover
+                                        }
+                                        contentItem: Row {
+                                            id: filterChipContent; spacing: 8
+                                            PentadText {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: window.filterLabel(filterChip.modelData.raw); role: 'caption'
+                                                width: Math.min(implicitWidth, Math.max(10,filterBar.width - 44))
+                                                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                                            }
+                                            PentadIcon {
+                                                anchors.verticalCenter: parent.verticalCenter; pixelSize: Metrics.panelIcon - Metrics.space1
+                                                source: Qt.resolvedUrl('../assets/icons/material/window/close-symbolic.svg')
+                                                color: Theme.tokens.textMuted
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Item {
                             id: body
                             clip: true
                             // The preview pane follows the selected result, as in macOS Spotlight; narrow outputs drop it.
-                            readonly property bool previewing: window.spotlight.page !== 'details' && !window.emojiMode && !window.home
+                            readonly property bool previewing: !window.guideOpen && window.spotlight.page !== 'details' && !window.emojiMode && !window.home
                                 && !!window.spotlight.selectedResult && width >= 600
                             readonly property int paneWidth: 288
-                            x: card.pad; y: card.pad; width: Math.max(0, parent.width - 2 * x)
-                            height: Math.max(0, Math.min(window.height - dock.y - card.y - 2 * card.pad - 16,
-                                window.sheetHeight))
+                            x: card.pad; y: card.pad + filterBar.height; width: Math.max(0, parent.width - 2 * x)
+                            height: Math.max(0, Math.min(window.height - dock.y - card.y - 2 * card.pad - 16 - filterBar.height,
+                                window.sheetHeight - filterBar.height))
+                            SpotlightFilterGuide {
+                                id: filterGuide
+                                anchors.fill: parent
+                                visible: window.guideOpen
+                                services: window.services; choices: window.guideRows
+                                title: window.guideStage === 'root' ? window.services.text('Filter files')
+                                    : window.guideStage === 'custom' ? window.services.text('Other folder…')
+                                    : window.guideStage === 'loading-folders' ? window.services.text('Loading folders…')
+                                    : window.services.text(Filters.guidedCategories.find(item=>item.key===window.guideStage)?.label || 'Filter files')
+                                custom: window.guideStage === 'custom'
+                                validation: window.guideValidation
+                                onChosen: index => window.selectGuide(index)
+                                onSubmitted: folder => window.chooseFolder(folder)
+                                onCanceled: window.closeGuide()
+                            }
                             SpotlightEmojiGrid {
                                 id: emojiGrid
                                 anchors.fill: parent
-                                visible: window.emojiMode && window.spotlight.page !== 'details'
+                                visible: !window.guideOpen && window.emojiMode && window.spotlight.page !== 'details'
                                 spotlight: window.spotlight
                                 services: window.services
                                 pointerPicking: window.pointerPicking
@@ -910,7 +1119,7 @@ PanelWindow {
                                 }
                                 onHeightChanged: revealSelection()
                                 // Keep the list under Quick Look so Escape restores its scroll.
-                                visible: !window.emojiMode && window.spotlight.page !== 'details'
+                                visible: !window.guideOpen && !window.emojiMode && window.spotlight.page !== 'details'
                                 header: window.home ? tileHeader : null
                                 // The first keystroke must not inflate the old home results as rows.
                                 model: !window.emojiMode && (window.home
@@ -930,6 +1139,8 @@ PanelWindow {
                                     recovery: window.clipboardRecovery
                                     action: window.clipboardAction
                                     searching: window.spotlight.searchPending
+                                    localFiles: Intent.detectIntent(window.spotlight.query).mode === 'file'
+                                    failed: !!window.spotlight.error
                                     pending: window.spotlight.pending
                                     onTriggered: { window.spotlight.recoverClipboard(); search.forceActiveFocus(); }
                                 }
@@ -984,8 +1195,8 @@ PanelWindow {
                                         id: hero
                                         width: parent.width
                                         height: pane.appWindows.length ? pane.thumbRows * pane.shotHeight + (pane.thumbRows - 1) * 8
-                                            : pane.category === 'calc' ? 72 : pane.category === 'file' ? 120
-                                            : pane.category === 'app' || pane.category === 'window' ? 80
+                                            : pane.category === 'calc' ? 72 : pane.category === 'file' ? (window.guideTokens.length ? 88 : 120)
+                                            : ['app', 'window', 'filter', 'assistant'].includes(pane.category) ? 80
                                             : pane.clipText && !pane.clipColor ? Math.min(200, Math.max(72, clipBody.implicitHeight + 24)) : 136
                                         ContinuousSurface {
                                             id: thumbnail
@@ -1029,7 +1240,7 @@ PanelWindow {
                                         }
                                         ContinuousSurface {
                                             anchors.centerIn: parent; width: 64; height: 64
-                                            visible: pane.category === 'web' || pane.category === 'command'
+                                            visible: pane.category === 'web' || pane.category === 'command' || pane.category === 'filter' || pane.category === 'assistant'
                                                 || (pane.category === 'source' && (!pane.sourceImage || picture.status === Image.Error))
                                                 || (pane.fileIconShown && !pane.themedIcon)
                                                 || (pane.category === 'clipboard' && pane.preview.type === 'image' && picture.status !== Image.Ready)
@@ -1038,7 +1249,7 @@ PanelWindow {
                                             PentadIcon {
                                                 anchors.centerIn: parent; pixelSize: 28
                                                 source: pane.category === 'web' ? Qt.resolvedUrl('../assets/icons/material/media/search-symbolic.svg')
-                                                    : pane.category === 'command' || pane.category === 'source' ? window.iconSource(pane.result.icon)
+                                                    : ['command', 'source', 'filter', 'assistant'].includes(pane.category) ? window.iconSource(pane.result.icon)
                                                     : pane.category === 'file' ? window.kindGlyph(pane.preview.kind)
                                                     : Qt.resolvedUrl('../assets/icons/spotlight/clipboard.svg')
                                                 color: Theme.tokens.textMuted
@@ -1124,6 +1335,23 @@ PanelWindow {
                                         role: 'caption'; color: Theme.tokens.textMuted
                                         textFormat: Text.PlainText; wrapMode: Text.Wrap
                                         maximumLineCount: 3; elide: Text.ElideRight
+                                    }
+                                    PentadText {
+                                        width: parent.width; topPadding: Metrics.space3
+                                        visible: pane.category === 'filter' || pane.category === 'assistant'
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: pane.preview.content || ''
+                                        role: 'body'; wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                        textFormat: Text.PlainText
+                                        maximumLineCount: 4; elide: Text.ElideRight
+                                    }
+                                    PentadText {
+                                        width: parent.width; topPadding: Metrics.space2
+                                        visible: pane.category === 'assistant'
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: window.services.text('Nothing is sent until you press Send in chat.')
+                                        role: 'caption'; color: Theme.tokens.textMuted
+                                        wrapMode: Text.WordWrap
                                     }
                                     Column {
                                         id: factRows
@@ -1263,11 +1491,11 @@ PanelWindow {
                             id: message
                             objectName: 'spotlight-notice'
                             readonly property bool folderOnly: !!window.spotlight.canOpenContainingFolder
-                            readonly property string text: window.spotlight.error || window.spotlight.status
+                            readonly property string text: window.spotlight.error || window.spotlight.status || (window.spotlight.fileSearchNotice || '')
                                 || (folderOnly ? window.services.text('Could not select the item.') : '')
                             readonly property bool failed: !!window.spotlight.error
                             readonly property real maxWidth: Math.max(0, (list.visible ? list.width : body.width) - 32)
-                            visible: text.length > 0
+                            visible: !window.guideOpen && text.length > 0
                             width: Math.min(maxWidth, noticeRow.implicitWidth + 2 * Metrics.space4)
                             height: 36
                             // Under the list, clear of the preview's key hints.
