@@ -144,6 +144,8 @@ Item {
                 showTab(Library.stepTab(tab, name === 'tab-previous' ? -1 : 1));
             return;
         }
+        if (tab === 'stats' && statsTab.scrollCommand(name))
+            return;
         if (current.command(name))
             return;
         if (name === 'back')
@@ -577,6 +579,8 @@ Item {
             GameHubStats {
                 id: statsTab
                 zoom: stage.zoom
+                tokens: root.tokens
+                library: root.library
                 anchors.fill: parent
                 visible: root.tab === 'stats'
                 services: root.services
