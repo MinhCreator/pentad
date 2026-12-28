@@ -141,7 +141,7 @@ class Profiles(unittest.TestCase):
 class ContextBoundaries(unittest.TestCase):
     def test_direct_command_only(self):
         with patch.object(context.shutil,'which',return_value='/usr/bin/echo'):
-            self.assertEqual(context.native_command(['echo',';evil'],''),['/usr/bin/echo',';evil'])
+            self.assertEqual(context.native_command(['echo',';evil'],''),[str(Path('/usr/bin/echo').resolve()),';evil'])
             for argv in [['sh','-c','echo'],['flatpak','run','org.foo'],['env','FOO=1','echo'],['echo','\x00']]:
                 with self.assertRaises(ValueError):
                     context.native_command(argv,'')
