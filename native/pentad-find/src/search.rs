@@ -17,7 +17,7 @@ const MAX_QUERY_CHARS: usize = 256;
 /// The fuzzy pass runs only when exact matching found fewer results than this.
 const FUZZY_BELOW: usize = 10;
 const FUZZY_MIN_CHARS: usize = 3;
-const _: () = assert!(MAX_TERMS < 15);
+const _: () = assert!(MAX_TERMS <= u8::BITS as usize);
 
 // What one word is worth by where it sits in the name.
 const WHOLE: f32 = 100.0;
@@ -125,18 +125,21 @@ fn separator(byte: u8) -> bool {
 
 /// A word starts at `at`: after a separator, where digits turn into letters, or at a capital
 /// that follows a small letter in the name as written (`shown`, when it lines up byte for byte).
-fn word_start(folded: &[u8], shown: &[u8], at: usize) -> bool {
+fn word_start<'a>(folded: &[u8], shown: impl FnOnce() -> &'a [u8], at: usize) -> bool {
     if at == 0 {
         return true;
     }
     let (previous, current) = (folded[at - 1], folded[at]);
-    separator(previous)
-        || (previous.is_ascii_digit() && !current.is_ascii_digit())
-        || (shown.len() == folded.len() && shown[at].is_ascii_uppercase() && shown[at - 1].is_ascii_lowercase())
+    if separator(previous) || (previous.is_ascii_digit() && !current.is_ascii_digit()) {
+        return true;
+    }
+    // Looking up the original case can require a scan for the end of the name.
+    let shown = shown();
+    shown.len() == folded.len() && shown[at].is_ascii_uppercase() && shown[at - 1].is_ascii_lowercase()
 }
 
 /// What an occurrence of a word of `length` bytes at `at` is worth.
-fn worth_at(folded: &[u8], shown: &[u8], length: usize, at: usize) -> f32 {
+fn worth_at<'a>(folded: &[u8], shown: impl FnOnce() -> &'a [u8], length: usize, at: usize) -> f32 {
     if at == 0 {
         match folded.get(length) {
             None => WHOLE,
@@ -154,7 +157,7 @@ fn worth_at(folded: &[u8], shown: &[u8], length: usize, at: usize) -> f32 {
 fn placed(folded: &[u8], shown: &[u8], term: &[u8], finder: &Finder) -> Option<f32> {
     let mut best: Option<f32> = None;
     for at in finder.find_iter(folded) {
-        let worth = worth_at(folded, shown, term.len(), at);
+        let worth = worth_at(folded, || shown, term.len(), at);
         if best.is_none_or(|known| worth > known) {
             best = Some(worth);
         }
@@ -194,11 +197,11 @@ fn fit(folded: &[u8], shown: &[u8], term: &[u8], start: usize, by_words: bool) -
         let letter = &term[wanted..(wanted + char_length(term[wanted])).min(term.len())];
         let gap = find_letter(&folded[at..], letter)?;
         let mut cursor = at + gap;
-        if by_words && gap > 0 && !word_start(folded, shown, cursor) {
+        if by_words && gap > 0 && !word_start(folded, || shown, cursor) {
             let mut later = cursor + letter.len();
             while let Some(offset) = find_letter(&folded[later..], letter) {
                 later += offset;
-                if word_start(folded, shown, later) {
+                if word_start(folded, || shown, later) {
                     cursor = later;
                     break;
                 }
@@ -207,7 +210,7 @@ fn fit(folded: &[u8], shown: &[u8], term: &[u8], start: usize, by_words: bool) -
         }
         score += if cursor == at {
             5.0
-        } else if word_start(folded, shown, cursor) {
+        } else if word_start(folded, || shown, cursor) {
             3.0
         } else {
             skipped += gap as f32;
@@ -229,7 +232,7 @@ fn subsequence(folded: &[u8], shown: &[u8], term: &[u8], letters: f32) -> Option
     let mut start = 0;
     while let Some(offset) = find_letter(&folded[start..], first) {
         start += offset;
-        if word_start(folded, shown, start) {
+        if word_start(folded, || shown, start) {
             // What does not fit from here does not fit from a later start either.
             let Some(near) = fit(folded, shown, term, start, false) else { break };
             for (score, skipped) in [Some(near), fit(folded, shown, term, start, true)].into_iter().flatten() {
@@ -306,7 +309,7 @@ impl Pass<'_> {
             match open {
                 Some((current, worth)) if current == id => {
                     if worth < WORD {
-                        let better = worth_at(index.folded(id), index.name(id), length, hit - index.start(id));
+                        let better = worth_at(index.folded(id), || index.name(id), length, hit - index.start(id));
                         open = Some((id, worth.max(better)));
                     }
                     continue;
@@ -321,7 +324,7 @@ impl Pass<'_> {
             if self.late() {
                 return;
             }
-            open = Some((id, worth_at(index.folded(id), index.name(id), length, hit - index.start(id))));
+            open = Some((id, worth_at(index.folded(id), || index.name(id), length, hit - index.start(id))));
         }
         if let Some((current, worth)) = open {
             self.offer(current, worth, length);
@@ -331,7 +334,7 @@ impl Pass<'_> {
     /// Several words: one scan per word marks the names that contain it; then every marked name
     /// is checked for the words it lacks in the folders above it. `have` gets a bit per word
     /// found in each name.
-    fn many_words(&mut self, have: &mut [u16]) {
+    fn many_words(&mut self, have: &mut [u8]) {
         let index = self.index;
         let terms = &self.query.terms;
         // One-letter words are too common to scan for unless nothing longer was typed.
@@ -350,22 +353,28 @@ impl Pass<'_> {
                 return;
             }
         }
-        let all = (1u16 << terms.len()) - 1;
+        let all = ((1u16 << terms.len()) - 1) as u8;
         // Per folder: KNOWN once worked out, then a bit per word in its name or a name above it.
         let mut above = vec![0u16; index.len()];
         let mut chain = Vec::new();
-        for id in 0..index.len() as u32 {
-            let mut got = have[id as usize];
+        // Most names contain none of the terms. Skip empty blocks with a wide comparison.
+        const BLOCK: usize = 64;
+        let blocks = have.chunks(BLOCK).enumerate().filter(|(_, block)| *block != [0; BLOCK]);
+        for (id, mut got) in blocks.flat_map(|(block, bytes)| (block * BLOCK..).zip(bytes.iter().copied())) {
+            let id = id as u32;
             if got == 0 || !self.usable(id) {
                 continue;
             }
             if self.late() {
                 return;
             }
-            let folded = index.folded(id);
-            for &at in &short {
-                if self.finders[at].find(folded).is_some() {
-                    got |= 1 << at;
+            // With no short terms the masks alone can reject a name before we read it.
+            if !short.is_empty() {
+                let folded = index.folded(id);
+                for &at in &short {
+                    if self.finders[at].find(folded).is_some() {
+                        got |= 1 << at;
+                    }
                 }
             }
             let missing = all & !got;
@@ -384,7 +393,7 @@ impl Pass<'_> {
                     folder = index.parent(folder);
                 };
                 while let Some(folder) = chain.pop() {
-                    words |= have[folder as usize];
+                    words |= u16::from(have[folder as usize]);
                     for &at in &short {
                         if self.finders[at].find(index.folded(folder)).is_some() {
                             words |= 1 << at;
@@ -392,10 +401,11 @@ impl Pass<'_> {
                     }
                     above[folder as usize] = words | KNOWN;
                 }
-                if words & missing != missing {
+                if words as u8 & missing != missing {
                     continue;
                 }
             }
+            let folded = index.folded(id);
             let shown = index.name(id);
             let (mut sum, mut covered) = (missing.count_ones() as f32 * IN_PATH, 0);
             for (at, term) in terms.iter().enumerate() {
@@ -410,7 +420,7 @@ impl Pass<'_> {
 
     /// Words whose letters appear in order. `have` says which words each name holds as written
     /// (empty for a single word, where such names were all found already and are in `exact`).
-    fn loosely(&mut self, have: &[u16], exact: &[u32]) {
+    fn loosely(&mut self, have: &[u8], exact: &[u32]) {
         let index = self.index;
         let terms = &self.query.terms;
         let letters: Vec<f32> = terms.iter().map(|term| String::from_utf8_lossy(term).chars().count() as f32).collect();
@@ -467,7 +477,7 @@ pub fn search(index: &Index, query: &Query, limit: usize, deadline: Instant) -> 
         if query.terms.len() == 1 {
             pass.one_word();
         } else {
-            have = vec![0u16; index.len()];
+            have = vec![0u8; index.len()];
             pass.many_words(&mut have);
         }
         if pass.total < FUZZY_BELOW && !pass.partial {
@@ -546,6 +556,22 @@ mod tests {
         // Slashes split words like spaces, and the root's own path never counts.
         assert_eq!(names(&index, "pentad/readme"), vec!["/home/u/pentad/README.md"]);
         assert!(names(&index, "home readme").is_empty());
+    }
+
+    #[test]
+    fn all_eight_terms_count_across_empty_blocks_and_the_last_partial_block() {
+        let mut index = Index::default();
+        let root = index.add_root("/test");
+        let folder = index.add(root, "archive", true);
+        for n in 0..150 {
+            index.add(folder, &format!("item-{n}"), false);
+        }
+        let file = "aa-bb-cc-dd-ee-ff-gg";
+        index.add(folder, file, false);
+        index.add(root, file, false);
+        let expected = vec![format!("/test/archive/{file}")];
+        assert_eq!(names(&index, "aa bb cc dd ee ff gg archive"), expected);
+        assert_eq!(names(&index, "archive aa bb cc dd ee ff gg"), expected);
     }
 
     #[test]
