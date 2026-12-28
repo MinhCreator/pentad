@@ -30,6 +30,8 @@ Item {
         sourceSize.height: Math.ceil(root.pixelSize * root.rasterScale)
         fillMode: Image.PreserveAspectFit
         smooth: true
+        // A layer copies the source item's opacity onto its effect, replacing the effect's own.
+        opacity: root.symbolic && !root.preserveLuminance ? root.color.a : 1
         layer.enabled: root.symbolic
         // The tint is drawn into a texture of the item's size unless told otherwise.
         layer.textureSize: root.rasterScale > 1 ? Qt.size(Math.ceil(width * root.rasterScale * Screen.devicePixelRatio), Math.ceil(height * root.rasterScale * Screen.devicePixelRatio)) : Qt.size(0, 0)
@@ -39,10 +41,10 @@ Item {
     Component {
         id: symbolicTint
         MultiEffect {
-            opacity: root.color.a
             brightness: 1
             colorization: 1
-            colorizationColor: root.color
+            // MultiEffect uses this alpha as tint strength, not output alpha.
+            colorizationColor: Qt.rgba(root.color.r, root.color.g, root.color.b, 1)
         }
     }
     Component {
