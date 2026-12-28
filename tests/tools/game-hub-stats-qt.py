@@ -58,6 +58,7 @@ root.setProperty('outputDir', str(clips))
 QTest.qWait(250)
 assert viewport.property('contentY') == 0
 assert find('game-hub-playtime-value').property('value') == '14 h 20 min'
+assert find('game-hub-playtime-value').property('displayValue') == '14h 20m'
 assert root.property('holds') == 1
 assert find('game-hub-day-bar-6').height() > find('game-hub-day-bar-0').height() > 0
 shot('populated')
@@ -68,16 +69,6 @@ if viewport.property('contentHeight') > viewport.height():
     assert root.property('result') and viewport.property('contentY') > 0
     root.setProperty('request', 'up'); QTest.qWait(100)
     assert root.property('result') and viewport.property('contentY') == 0
-    root.setProperty('request', 'accept'); QTest.qWait(100)
-    if root.property('result'):
-        assert viewport.property('contentY') > 0
-        assert root.property('refreshCalls') == 0
-root.setProperty('weekOpen', True)
-QTest.qWait(100)
-assert not root.property('weekOpen')
-viewport.setProperty('contentY', max(0, viewport.property('contentHeight') - viewport.height()))
-QTest.qWait(100)
-shot('recap')
 picture = clips / 'week-2026-12-07.png'
 picture.unlink(missing_ok=True)
 # An export folder failure is retryable and doesn't send anything.
@@ -90,12 +81,23 @@ assert stats.property('weekState') == 'saved' and picture.is_file()
 image = QImage(str(picture))
 assert (image.width(), image.height()) == (1600, 900)
 assert root.property('refreshCalls') == 1
+assert len({image.pixelColor(x, y).name() for x in range(0, 1600, 80) for y in range(0, 900, 45)}) >= 6
+assert not stats.property('recapExpanded')
 phone = find('game-hub-phone-week')
 click(phone)
 assert stats.property('weekState') == 'requested' and root.property('shareCalls') == 1
 root.setProperty('phoneSuccess', False)
 click(phone)
 assert stats.property('weekState') == 'not-sent' and root.property('shareCalls') == 2
+toggle = find('game-hub-recap-toggle')
+click(toggle)
+assert stats.property('recapExpanded') and find('game-hub-recap-preview').isVisible()
+shot('recap')
+click(toggle)
+assert not stats.property('recapExpanded') and not find('game-hub-recap-preview').isVisible()
+root.setProperty('weekOpen', True)
+QTest.qWait(150)
+assert not root.property('weekOpen') and stats.property('recapExpanded')
 root.setProperty('phoneReachable', False)
 assert not phone.isEnabled()
 root.setProperty('presented', False)

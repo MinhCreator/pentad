@@ -1,0 +1,19 @@
+[Unit]
+Description=Isolated Tailscale profile for Pentad application routes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/pentad/tailscale-route.conf
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/dev/null
+StateDirectory=pentad-tailscale
+StateDirectoryMode=0700
+RuntimeDirectory=pentad-tailscale
+ExecStartPre=/usr/local/libexec/pentad-tailscale-network up
+ExecStart=/usr/bin/ip netns exec pentad-tailscale /usr/bin/tailscaled --state=/var/lib/pentad-tailscale/state --socket=/run/pentad-tailscale/tailscaled.sock --tun=tailscale0 --port=0
+ExecStopPost=/usr/local/libexec/pentad-tailscale-network down
+TimeoutStartSec=15s
+TimeoutStopSec=15s
+
+[Install]
+WantedBy=multi-user.target

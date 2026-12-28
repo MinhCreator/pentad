@@ -22,3 +22,4 @@ HubKeyButton 1.0 HubKeyButton.qml
 GameHubStrip 1.0 GameHubStrip.qml
 GameHubLevels 1.0 GameHubLevels.qml
 GameHubDuration 1.0 GameHubDuration.qml
+GameHubStoryArt 1.0 GameHubStoryArt.qml

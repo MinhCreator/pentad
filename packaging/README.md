@@ -69,6 +69,7 @@ Optional. A missing program only turns off the feature that uses it:
 | Volume, audio output | `wpctl` (`wireplumber`), `pactl` (`libpulse`) |
 | Audio visualizer | `cava` |
 | Network and VPN, Bluetooth, Tailscale | `nmcli` (`networkmanager`), `bluetoothctl` (`bluez-utils`), `tailscale` |
+| Isolated Tailscale app routes | `tailscale`, `ip` (`iproute2`), `nft` (`nftables`), `sudo` and the [optional system service setup](../docs/development/quickshell.md#isolated-tailscale-setup) |
 | Network settings: mobile modem, OpenVPN import, iPhone USB tethering | `mmcli` (`modemmanager`, running), `networkmanager-openvpn`, `usbmuxd` |
 | Power profiles, brightness | `power-profiles-daemon` with `busctl` (`systemd`), `brightnessctl` or `ddcutil` |
 | Night light, color picker | `hyprsunset`, `hyprpicker` |

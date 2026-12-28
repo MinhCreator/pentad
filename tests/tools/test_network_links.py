@@ -1,5 +1,7 @@
 import json
+import io
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
@@ -9,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import pentad_links as links
 import pentad_routes as routes
 import pentad_tunnel as tunnel
+import pentad_tailscale_launch as tailscale_launch
 from pentad_files import Conflict
 sys.path.pop(0)
 
@@ -54,6 +57,33 @@ class Routes(unittest.TestCase):
             self.request('launch')
         spawn.assert_not_called()
 
+    @patch.object(routes, 'spawn')
+    @patch.object(routes, 'tailscale_ready')
+    @patch.object(routes.subprocess, 'run')
+    def test_tailscale_rule_is_fail_closed_and_can_recover(self, run, ready, spawn):
+        for target in ['exit.example', '100.64.0.2/32', 'fe80::1%lo', '--exit-node=100.64.0.2']:
+            with self.assertRaises(ValueError):
+                self.request('save', rule=dict(kind='tailscale', target=target), revision=None)
+        rule = dict(kind='tailscale', target='100.64.0.2')
+        saved = self.request('save', rule=rule, revision=None)
+        self.assertEqual(self.request('read')['rules'][self.app], rule)
+        ready.return_value = False
+        self.assertEqual(self.request('launch')['reason'], 'tailscale-profile')
+        run.assert_not_called()
+        ready.return_value = True
+        run.return_value.stdout = 'exit-node\n'
+        self.assertEqual(self.request('launch')['reason'], 'tailscale-exit-node')
+        run.side_effect = subprocess.TimeoutExpired(['sudo'], 15)
+        self.assertEqual(self.request('launch')['reason'], 'tailscale-profile')
+        run.side_effect = None
+        run.return_value.stdout = 'started\n'
+        self.assertEqual(self.request('launch'), {'ok': True})
+        self.assertEqual(run.call_args.args[0], ['sudo', '-n', '--', routes.TAILSCALE_LAUNCHER])
+        self.assertEqual(json.loads(run.call_args.kwargs['input'])['argv'], self.argv)
+        self.request('save', revision=saved['revision'], rule=None)
+        self.assertTrue(self.request('launch')['standard'])
+        spawn.assert_not_called()
+
     @patch.object(tunnel.os, 'getuid', return_value=1000)
     @patch.object(tunnel.os, 'geteuid', return_value=1000)
     @patch.object(tunnel.os, 'readlink', return_value='private')
@@ -64,6 +94,53 @@ class Routes(unittest.TestCase):
         for dev in ['veth0', 'wg0']:
             ip.side_effect = ['[{"ifname":"wg0","flags":["UP"]}]', json.dumps([dict(dev=dev)])]
             self.assertEqual(tunnel.ready(dict(namespace='host', uid=1000)), dev == 'wg0')
+
+
+class TailscaleLaunch(unittest.TestCase):
+    def test_guard_rejects_accept_policy_or_extra_output_rules(self):
+        chain = dict(type='filter', hook='output', policy='drop')
+        rules = [dict(rule=dict(expr=[dict(match=dict(left=left, op='==', right=right)), {verdict: None}]))
+                 for left, right, verdict in [
+                     (dict(meta=dict(key='oifname')), 'lo', 'accept'),
+                     (dict(meta=dict(key='skuid')), 0, 'accept'),
+                     (dict(payload=dict(protocol='ip', field='daddr')), dict(prefix=dict(addr='100.64.0.0', len=10)), 'drop'),
+                     (dict(payload=dict(protocol='ip6', field='daddr')), dict(prefix=dict(addr='fd7a:115c:a1e0::', len=48)), 'drop'),
+                     (dict(meta=dict(key='oifname')), 'tailscale0', 'accept'),
+                 ]]
+        with patch.object(tailscale_launch, 'command_json', return_value=dict(nftables=[dict(chain=chain), *rules])) as nft:
+            self.assertTrue(tailscale_launch.guard_active())
+            nft.return_value['nftables'].append(dict(rule=dict(expr=[dict(accept=None)])))
+            self.assertFalse(tailscale_launch.guard_active())
+            nft.return_value['nftables'].pop()
+            chain['policy'] = 'accept'
+            self.assertFalse(tailscale_launch.guard_active())
+
+    def test_main_checks_namespace_exit_and_route_before_starting_application(self):
+        request = dict(target='100.64.0.2', argv=['editor'], cwd='', env={})
+        status = dict(BackendState='Running', ExitNodeStatus=dict(Online=True, TailscaleIPs=['100.64.0.2/32']))
+        checks = {'os.getuid': Mock(return_value=0), 'os.geteuid': Mock(return_value=0),
+                  'os.readlink': Mock(return_value='isolated'), 'os.path.samefile': Mock(return_value=True),
+                  'guard_active': Mock(return_value=True), 'isolate_resolver': Mock(), 'drop_privileges': Mock(),
+                  'start_application': Mock(), 'command_json': Mock()}
+        for name, stub in checks.items():
+            owner, _, field = name.rpartition('.')
+            self.enterContext(patch(f'pentad_tailscale_launch.{owner}.{field}' if owner
+                                    else f'pentad_tailscale_launch.{field}', stub))
+        launch = checks['start_application']
+        args = ['1000', '1000', 'host']
+        with self.assertRaises(ValueError):
+            tailscale_launch.main(['1000', '1000', 'isolated'])
+        checks['command_json'].return_value = dict(BackendState='Stopped')
+        self.assertEqual(tailscale_launch.main(args), 'exit-node')
+        launch.assert_not_called()
+        for dev in ['veth0', 'tailscale0']:
+            checks['command_json'].side_effect = [status, [dict(dev=dev)]]
+            stdin = Mock(buffer=io.BytesIO(json.dumps(request).encode()))
+            with patch.object(tailscale_launch.sys, 'stdin', stdin):
+                self.assertEqual(tailscale_launch.main(args), 'started' if dev == 'tailscale0' else 'exit-node')
+            self.assertEqual(launch.call_count, int(dev == 'tailscale0'))
+        checks['drop_privileges'].assert_called_with(1000, 1000)
+        launch.assert_called_once_with(request)
 
 
 class Links(unittest.TestCase):

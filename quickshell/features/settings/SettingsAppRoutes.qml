@@ -13,13 +13,18 @@ Column {
     readonly property var apps: services.spotlight?.catalog || []
     readonly property string app: apps[picker.currentIndex]?.id || ""
     readonly property bool writable: !!links && links.writable && !links.saving && routes.ok === true
-    readonly property bool vpn: kind.currentIndex === 1
+    readonly property var routeKinds: ["proxy", "wireguard", "tailscale"]
+    readonly property string routeKind: routeKinds[kind.currentIndex] || "proxy"
+    readonly property bool vpn: routeKind === "wireguard"
+    readonly property bool tailscale: routeKind === "tailscale"
+    readonly property string targetLabel: tailscale ? t("Tailscale exit node IP address")
+        : vpn ? t("Absolute path to a WireGuard profile") : t("Proxy URL without credentials")
     spacing: Metrics.space2
     objectName: "settings-panel-network-apps"
     function t(source) { return services.text(source); }
     function selectRule() {
         const rule = rules[app];
-        kind.currentIndex = rule?.kind === "wireguard" ? 1 : 0;
+        kind.currentIndex = Math.max(0, routeKinds.indexOf(rule?.kind));
         target.text = rule?.target || "";
     }
     property var life: ({alive: true})
@@ -76,15 +81,15 @@ Column {
             id: kind
             width: parent.width
             accessibleName: root.t("Route")
-            model: ["HTTP / SOCKS5", "WireGuard"]
-            onActivated: target.text = root.rules[root.app]?.kind === (root.vpn ? "wireguard" : "proxy")
+            model: ["HTTP / SOCKS5", "WireGuard", root.t("Tailscale exit node")]
+            onActivated: target.text = root.rules[root.app]?.kind === root.routeKind
                 ? root.rules[root.app].target : ""
         }
     }
     SettingsRow {
         width: root.width
         wideControl: true
-        label: root.vpn ? root.t("Absolute path to a WireGuard profile") : root.t("Proxy URL without credentials")
+        label: root.targetLabel
         Row {
             id: inputRow
             width: parent.width
@@ -93,8 +98,9 @@ Column {
                 id: target
                 width: Math.max(0, inputRow.width - (choose.visible ? choose.width + inputRow.spacing : 0))
                 capsule: Metrics.settingsFieldCapsule
-                accessibleName: root.vpn ? root.t("Absolute path to a WireGuard profile") : root.t("Proxy URL without credentials")
-                placeholderText: root.vpn ? root.t("Select a trusted .conf file by path") : "socks5://127.0.0.1:1080"
+                accessibleName: root.targetLabel
+                placeholderText: root.tailscale ? "100.64.0.2"
+                    : root.vpn ? root.t("Select a trusted .conf file by path") : "socks5://127.0.0.1:1080"
             }
             PentadButton {
                 id: choose
@@ -110,6 +116,9 @@ Column {
         role: "caption"
         text: !root.routes.ok && !root.links?.saving ? root.t("Could not read application routes.")
             : root.links?.saveFailed ? root.t("Could not save. Check the route and try again.")
+            : root.tailscale ? (root.routes.tailscaleReady
+                ? root.t("Launch is blocked if the configured Tailscale exit node is unavailable.")
+                : root.t("Set up the isolated Tailscale profile before launching this app."))
             : !root.vpn ? root.t("Only apps that support proxy environment variables use this proxy.")
             : !root.routes.vpnReady ? root.t("WireGuard needs iproute2 and the vopono daemon. Launch is blocked without them.")
             : root.t("Launch is blocked if the WireGuard route is unavailable.")
@@ -121,7 +130,7 @@ Column {
             variant: "primary"
             requestedEnabled: root.writable && !!root.app && !!target.text.trim()
             onClicked: root.links.save({app: root.app, rule: {
-                kind: root.vpn ? "wireguard" : "proxy", target: target.text.trim()
+                kind: root.routeKind, target: target.text.trim()
             }})
         }
         PentadButton {

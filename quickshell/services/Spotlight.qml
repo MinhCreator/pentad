@@ -456,7 +456,13 @@ QtObject {
             const fresh = currentWindows();
             if (!newWindow && ((!fresh && services.compositor?.capabilities?.desktop) || matchesFor(result, fresh).length
                     || matchesFor(result, fresh, true).length)) return;
-            const done = reply => { if (reply.ok) remember(result); else reportFailure(reply); };
+            const done = reply => {
+                if (reply.ok) remember(result);
+                else {
+                    services.notifications?.reportAppRouteProblem(reply.reason);
+                    reportFailure(reply);
+                }
+            };
             const standard = () => launchCommand(['sh', '-c', 'exec "$@" </dev/null >/dev/null 2>&1', 'sh', 'gtk-launch', '--', id], done);
             const links = services.networkSettings?.links;
             if (links) links.launch(id, reply => {
