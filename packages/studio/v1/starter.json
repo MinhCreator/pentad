@@ -1,0 +1,30 @@
+{
+  "format": "pentad-studio-card",
+  "version": 1,
+  "manifest": {
+    "id": "studio.first-card",
+    "name": "First card",
+    "version": "1.0.0",
+    "apiVersion": 1
+  },
+  "design": {
+    "accent": "#869677",
+    "align": "start",
+    "density": "comfortable",
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Good morning",
+        "style": "title"
+      },
+      {
+        "type": "clock",
+        "format": "24h"
+      },
+      {
+        "type": "date",
+        "format": "long"
+      }
+    ]
+  }
+}

@@ -158,6 +158,15 @@ class InstallTests(unittest.TestCase):
         return catalog.install(dict(token=reply["token"], kind=reply["entry"]["kind"], consent=reply["consent"],
                                     hash=reply.get("hash", ""), **changes), self.env)
 
+    def test_program_evidence_is_read_only_and_bounded(self):
+        manifest = json.loads((self.repo / "manifest.json").read_text())
+        manifest["requires"] = [{"command": "git"}, {"command": "pentad-nonexistent-fixture"}, {"command": "../unsafe"}]
+        self.write("manifest.json", manifest)
+        self.commit = self.save()
+        found = self.inspect()
+        self.assertEqual(found["programs"], {"git": True, "pentad-nonexistent-fixture": False})
+        self.assertFalse((widgets.plugins_root(self.env) / "example.clock").exists())
+
     def test_pinned_commit_survives_a_moved_branch_and_marks_source(self):
         first = self.commit
         self.write("manifest.json", {"id": "example.changed", "entry": "View.qml"})

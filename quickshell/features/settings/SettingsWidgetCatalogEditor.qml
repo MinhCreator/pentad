@@ -1,6 +1,7 @@
 import QtQuick
 import "../../logic/layout-edit.mjs" as Edit
 import "../../logic/pentads.mjs" as Pentads
+import "../../logic/studio-card-contract.mjs" as Studio
 
 // Widget catalog editor for a SettingsField: maps the field's widget entries onto
 // SettingsWidgetCatalog and writes reorder/remove/toggle edits back through the owner.
@@ -20,12 +21,13 @@ SettingsWidgetCatalog {
     model: entries.map(function(entry) {
         const manifest = owner.manifestOf(entry);
         const zones = owner.zonesOf(entry, manifest);
+        const design = entry.moduleId === "pentad.studio-card" ? Studio.parseStudioCard(entry.settings?.designJson) : null;
         // A tool of the left panel: always there, so the card only opens its settings.
         const fixed = manifest !== null && !Pentads.placeableZones(manifest).length;
         return {
             id: widgetCatalog.entryId(entry),
             moduleId: String(entry.moduleId),
-            label: manifest && manifest.name ? String(manifest.name) : String(entry.moduleId),
+            label: design?.ok ? design.file.manifest.name : manifest && manifest.name ? String(manifest.name) : String(entry.moduleId),
             fixed: fixed,
             enabled: fixed || entry.enabled !== false && (manifest === null || zones.length > 0),
             zones: zones,

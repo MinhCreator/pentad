@@ -2,6 +2,7 @@ import QtQuick
 import QtQml
 import Quickshell.Io
 import "../logic/catalog.mjs" as Rules
+import "../logic/change-journal.mjs" as Journal
 
 // Page-owned: opening the page is the only refresh trigger. No timer or startup work.
 QtObject {
@@ -17,6 +18,9 @@ QtObject {
     property string problem: ""
     property var requests: []
     property var undoLook: null
+    property var undoAfter: null
+    property var undoRevision: null
+    property var pendingAfter: null
     property string pendingSave: ""
     property var pendingPrevious: null
     property bool undoing: false
@@ -182,6 +186,7 @@ QtObject {
     function applyTheme(document) {
         if (locked || pendingSave)
             return;
+        problem = "";
         const config = services.config;
         const parsed = Rules.themeLook(document, config.documents.theme, Qt.fontFamilies());
         if (!parsed.ok) {
@@ -191,6 +196,7 @@ QtObject {
         const previous = {};
         Rules.lookKeys.concat(["ownAccent"]).forEach(key => previous[key] = config.documents.theme[key]);
         pendingPrevious = previous;
+        pendingAfter = parsed.value;
         undoing = false;
         savingLanguage = false;
         pendingSave = config.save("theme", parsed.value, undefined, {
@@ -200,9 +206,15 @@ QtObject {
     function undo() {
         if (locked || !undoLook || pendingSave)
             return;
+        // An undo of a catalog theme must not clobber any intervening write.
+        if (services.config.revisions?.theme !== undoRevision || !Journal.sameValue(services.config.documents.theme, undoAfter)) {
+            problem = "conflict";
+            return;
+        }
+        problem = "";
         undoing = true;
         savingLanguage = false;
-        pendingSave = services.config.save("theme", Object.assign({}, services.config.documents.theme, undoLook), undefined, {
+        pendingSave = services.config.save("theme", Object.assign({}, services.config.documents.theme, undoLook), undoRevision, {
             source: "undo"
         });
     }
@@ -221,11 +233,17 @@ QtObject {
             if (requestId !== root.pendingSave)
                 return;
             root.pendingSave = "";
-            if (result.ok && !root.savingLanguage)
-                root.undoLook = root.undoing ? null : root.pendingPrevious;
-            else if (!result.ok)
+            if (result.ok && !root.savingLanguage) {
+                if (root.undoing) {
+                    root.undoLook = null; root.undoAfter = null; root.undoRevision = null;
+                } else if (typeof result.revision === "string" && root.services.config.revisions?.theme === result.revision
+                        && Journal.sameValue(root.services.config.documents.theme, root.pendingAfter)) {
+                    root.undoLook = root.pendingPrevious; root.undoAfter = root.pendingAfter; root.undoRevision = result.revision;
+                } else { root.undoLook = null; root.undoAfter = null; root.undoRevision = null; }
+            } else if (!result.ok)
                 root.problem = result.reason || "io";
             root.pendingPrevious = null;
+            root.pendingAfter = null;
         }
     }
     property FileView bundle: FileView {

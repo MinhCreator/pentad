@@ -260,7 +260,16 @@ def inspect(request, env=os.environ):
     tree = clone / "tree" / entry["path"]
     digest = tree_hash(tree)
     atomic_json(clone / "catalog.json", {"entry": entry, "hash": digest})
-    return dict(reply, entry=entry, consent=digest)
+    # Only report actual PATH evidence for bounded, well-formed declared commands.
+    # The QML registry still validates the complete manifest before consent.
+    requirements = reply.get("manifest", {}).get("requires", []) if isinstance(reply.get("manifest"), dict) else []
+    present = {}
+    if entry["kind"] == "widget" and isinstance(requirements, list) and len(requirements) <= 16:
+        for item in requirements:
+            command = item.get("command") if isinstance(item, dict) else None
+            if isinstance(command, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", command):
+                present[command] = shutil.which(command, path=env.get("PATH", os.defpath)) is not None
+    return dict(reply, entry=entry, consent=digest, programs=present)
 
 
 def managed_root(env):

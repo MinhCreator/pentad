@@ -12,6 +12,8 @@ license=('GPL-3.0-only')
 depends=('hyprland' 'quickshell>=0.3.2' 'qt6-5compat' 'qt6-svg' 'python' 'kitty' 'fish' 'starship' 'ttf-jetbrains-mono-nerd' 'fastfetch')
 makedepends=('nodejs' 'cargo')
 optdepends=(
+  'nodejs: optional Pentad SDK developer tools'
+  'python-cryptography: optional private encrypted desktop sync'
   'grim: screenshots'
   'wl-clipboard: copying screenshots, clipboard history, Stash paste and copy'
   'python-cairo: screenshot editor'

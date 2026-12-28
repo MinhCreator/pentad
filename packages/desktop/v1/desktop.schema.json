@@ -1,0 +1,421 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Pentad public desktop setup v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "pentad-desktop"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appearance": {
+          "enum": [
+            "dark",
+            "light",
+            "auto"
+          ]
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "motionStyle": {
+          "enum": [
+            "jelly",
+            "smooth"
+          ]
+        },
+        "fontFamily": {
+          "enum": [
+            "Geist",
+            "Noto Sans",
+            "DejaVu Sans",
+            "Liberation Sans",
+            "Sans Serif"
+          ]
+        }
+      },
+      "required": [
+        "appearance",
+        "accent",
+        "motionStyle"
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "barHeight": {
+          "type": "integer",
+          "minimum": 28,
+          "maximum": 40
+        },
+        "barEdge": {
+          "enum": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        },
+        "barAutoHide": {
+          "type": "boolean"
+        },
+        "barTransparent": {
+          "type": "boolean"
+        },
+        "showActiveTitle": {
+          "type": "boolean"
+        },
+        "showWorkspaces": {
+          "type": "boolean"
+        },
+        "showSeconds": {
+          "type": "boolean"
+        },
+        "clockLayout": {
+          "enum": [
+            "stacked",
+            "emphasis",
+            "inline"
+          ]
+        },
+        "clockSize": {
+          "type": "integer",
+          "minimum": 14,
+          "maximum": 22
+        },
+        "clockFormat": {
+          "enum": [
+            "24h",
+            "12h"
+          ]
+        },
+        "clockDate": {
+          "enum": [
+            "day-month",
+            "month-day",
+            "hidden"
+          ]
+        },
+        "trayIcons": {
+          "enum": [
+            "soft",
+            "color",
+            "monochrome"
+          ]
+        },
+        "showBatteryPercent": {
+          "type": "boolean"
+        },
+        "showDeviceBattery": {
+          "type": "boolean"
+        },
+        "workspaceCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.audio-mixer",
+                          "pentad.clock",
+                          "pentad.focus",
+                          "pentad.pinned-tiles",
+                          "pentad.shelf",
+                          "pentad.status",
+                          "pentad.telemetry",
+                          "pentad.tools",
+                          "pentad.tray",
+                          "pentad.work"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.weather"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      },
+                      "size": {
+                        "enum": [
+                          "icon",
+                          "label",
+                          "full"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "center": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.activity"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.player"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      },
+                      "size": {
+                        "enum": [
+                          "XXL"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "right": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.audio-mixer",
+                          "pentad.clock",
+                          "pentad.focus",
+                          "pentad.pinned-tiles",
+                          "pentad.shelf",
+                          "pentad.status",
+                          "pentad.telemetry",
+                          "pentad.tools",
+                          "pentad.tray",
+                          "pentad.work"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.weather"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      },
+                      "size": {
+                        "enum": [
+                          "icon",
+                          "label",
+                          "full"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "right-menu": {
+              "type": "array",
+              "maxItems": 9,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.audio-mixer",
+                          "pentad.player",
+                          "pentad.weather",
+                          "pentad.workspaces"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "moduleId"
+                    ],
+                    "properties": {
+                      "moduleId": {
+                        "enum": [
+                          "pentad.clock",
+                          "pentad.telemetry"
+                        ]
+                      },
+                      "frame": {
+                        "$ref": "#/definitions/frame"
+                      },
+                      "size": {
+                        "enum": [
+                          "icon",
+                          "row",
+                          "tile"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "left",
+            "center",
+            "right",
+            "right-menu"
+          ]
+        }
+      },
+      "required": [
+        "barHeight",
+        "barEdge",
+        "barAutoHide",
+        "barTransparent",
+        "showActiveTitle",
+        "showWorkspaces",
+        "showSeconds",
+        "clockLayout",
+        "clockSize",
+        "clockFormat",
+        "clockDate",
+        "trayIcons",
+        "showBatteryPercent",
+        "showDeviceBattery",
+        "workspaceCount",
+        "zones"
+      ]
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "name",
+    "theme",
+    "layout"
+  ],
+  "definitions": {
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "margin": {
+          "enum": [
+            0,
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "padding": {
+          "enum": [
+            0,
+            4,
+            8,
+            12
+          ]
+        },
+        "background": {
+          "enum": [
+            "none",
+            "subtle",
+            "solid"
+          ]
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    }
+  }
+}

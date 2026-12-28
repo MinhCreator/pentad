@@ -1,0 +1,24 @@
+{
+  "id": "pentad.studio-card",
+  "name": "Studio card",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "View.qml",
+  "allowedSlots": [
+    "sidebar-right"
+  ],
+  "pentads": [
+    "right-menu"
+  ],
+  "defaults": {
+    "designJson": "{\"format\":\"pentad-studio-card\",\"version\":1,\"manifest\":{\"id\":\"studio.first-card\",\"name\":\"First card\",\"version\":\"1.0.0\",\"apiVersion\":1},\"design\":{\"accent\":\"#869677\",\"align\":\"start\",\"density\":\"comfortable\",\"blocks\":[{\"type\":\"text\",\"text\":\"Good morning\",\"style\":\"title\"},{\"type\":\"clock\",\"format\":\"24h\"},{\"type\":\"date\",\"format\":\"long\"}]}}"
+  },
+  "settingsFields": [
+    {
+      "key": "designJson",
+      "label": "Studio design (JSON)",
+      "kind": "text",
+      "help": "A data-only card from Pentad Studio. Use Widgets → Studio to import and preview another design."
+    }
+  ]
+}

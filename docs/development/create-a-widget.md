@@ -4,6 +4,8 @@ This guide takes you from an empty folder to a widget you can share, in eight st
 
 A widget is a folder with two files: `manifest.json` says what the widget is, and a QML file draws it. You choose what it does and how it is composed. Pentad gives the parts that make it fit the rest of the shell: the controls, the colors, the sizes and the settings page.
 
+For the local `pentad sdk init`, `validate`, `pack`, and `inspect` workflow, see the [Developer SDK v1](../../packages/sdk/v1/README.md). These commands inspect metadata and bytes without loading QML.
+
 The finished widget of this guide is in the repository as [`examples/greeting`](../../packages/widget-api/v1/examples/greeting/). Copy it if you would rather start from working code.
 
 | You want | Read |

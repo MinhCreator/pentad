@@ -109,3 +109,7 @@ Modes 1.0 Modes.qml
 Lighting 1.0 Lighting.qml
 GreeterAppearance 1.0 GreeterAppearance.qml
 StorageReader 1.0 StorageReader.qml
+DesktopSetup 1.0 DesktopSetup.qml
+StoreTemplates 1.0 StoreTemplates.qml
+StudioCards 1.0 StudioCards.qml
+CloudSync 1.0 CloudSync.qml

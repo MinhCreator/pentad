@@ -74,6 +74,10 @@ QtObject {
     }
     readonly property Tray tray: Tray { services: container }
     readonly property SettingsController settings: SettingsController { services: container }
+    readonly property DesktopSetup desktopSetup: DesktopSetup { services: container }
+    readonly property StoreTemplates storeTemplates: StoreTemplates { services: container }
+    readonly property StudioCards studioCards: StudioCards { services: container }
+    readonly property CloudSync cloudSync: CloudSync { services: container }
     readonly property GreeterAppearance greeterAppearance: GreeterAppearance { preview: container.preview; safeMode: container.safeMode }
     readonly property Media media: Media { preview: container.preview; safeMode: container.safeMode }
     readonly property Artwork artwork: Artwork { helperPath: container.config.helperPath; preview: container.preview; safeMode: container.safeMode }

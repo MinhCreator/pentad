@@ -83,6 +83,7 @@ ShellRoot {
         property var documents: Config.defaults
         property string helperPath: ""
         property int serial: 0
+        property var revisions: ({theme:"initial-theme",interface:"initial-interface"})
         signal commandFinished(string requestId, var result)
         function save(name, value, revision, meta) {
             const requestId = "fixture-" + (++serial);
@@ -92,7 +93,8 @@ ShellRoot {
                     fakeConfig.documents = Object.assign({}, fakeConfig.documents, {
                         [name]: parsed.value
                     });
-                fakeConfig.commandFinished(requestId, parsed);
+                if (parsed.ok) fakeConfig.revisions = Object.assign({}, fakeConfig.revisions, {[name]:requestId});
+                fakeConfig.commandFinished(requestId, Object.assign({}, parsed, {revision:requestId}));
             });
             return requestId;
         }
@@ -308,7 +310,7 @@ ShellRoot {
                 page.detailSheet.close();
                 fake.entries = [];
                 fake.installed = [];
-                page.filter = "all";
+                page.filter = "widget";
             } else if (root.step === 21) {
                 root.check("empty catalog", page.shown.length === 0 && root.find(page, "catalog-empty").visible);
                 fakeServices.safeMode = false;

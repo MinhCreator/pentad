@@ -29,7 +29,11 @@ usage() {
     '  pentad window-switcher <all|application> <next|previous|commit|cancel> [--development | --path INSTALL_ROOT]' \
     '  pentad hotkey <action>   (runs an action of Settings > Shortcuts; for compositor key binds) [--development | --path INSTALL_ROOT]' \
     '  pentad mode [list|NAME|off|retry] [--json] [--development | --path INSTALL_ROOT]' \
-    '  pentad layout <list|add|move|remove|size|set|undo> ... [--json]   (pentad layout help) [--development | --path INSTALL_ROOT]'
+    '  pentad layout <list|add|move|remove|size|set|undo> ... [--json]   (pentad layout help) [--development | --path INSTALL_ROOT]' \
+    '  pentad desktop <export|preview|apply|undo|status> ... [--json]   (pentad desktop help) [--development | --path INSTALL_ROOT]' \
+    '  pentad studio <preview|apply|undo|status> ... [--json]   (pentad studio help) [--development | --path INSTALL_ROOT]' \
+    '  pentad sdk <init|validate|pack|inspect> ...   (pentad sdk help)' \
+    '  pentad cloud <status|init|pair|push|pull|delete|forget|export-recovery> ... (pentad cloud help)'
 }
 
 command_name=${1-}
@@ -91,6 +95,16 @@ if [ "$channel_choice" = dev ] && [ "$script_path" != "$channel_target" ]; then
 fi
 # A launcher's launch option: the game starts with its graphics profile, and always starts, even when
 # Pentad's part cannot run.
+if [ "$command_name" = cloud ]; then
+  command -v python3 >/dev/null 2>&1 || { echo 'Python 3 is required for encrypted sync.' >&2; exit 127; }
+  cloud_helper=$(helper_path pentad_cloud.py "$default_root") || exit 1
+  exec python3 "$cloud_helper" "$@"
+fi
+if [ "$command_name" = sdk ]; then
+  command -v node >/dev/null 2>&1 || { echo 'Node.js 20+ is required only for Pentad SDK developer tools.' >&2; exit 127; }
+  sdk_helper=$(helper_path pentad_sdk.mjs "$default_root") || exit 1
+  exec node "$sdk_helper" "$@"
+fi
 if [ "$command_name" = play ]; then
   play_helper=$(helper_path pentad_play.py "$default_root" 2>/dev/null) || play_helper=
   if [ -n "$play_helper" ] && command -v python3 >/dev/null 2>&1; then
@@ -159,10 +173,14 @@ fi
 ipc_payload='{}'
 layout_json=0
 case "$command_name" in
-  layout|mode)
+  layout|mode|desktop|studio)
     command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required for pentad %s.\n' "$command_name" >&2; exit 127; }
     if [ "$command_name" = mode ]; then
       layout_helper=$(helper_path pentad_modes.py "$default_root") || exit 1
+    elif [ "$command_name" = desktop ]; then
+      layout_helper=$(helper_path pentad_desktop.py "$default_root") || exit 1
+    elif [ "$command_name" = studio ]; then
+      layout_helper=$(helper_path pentad_studio.py "$default_root") || exit 1
     else
       layout_helper=$(helper_path pentad_layout.py "$default_root") || exit 1
     fi
@@ -295,7 +313,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$command_name" in
-  start|stop|restart|status|logs|lock|doctor|setup|ping|calendar|panel|workspace-super|workspace-slot|overview|cheatsheet|window-switcher|hotkey|screenshot|wallpaper|layout|mode) ;;
+  start|stop|restart|status|logs|lock|doctor|setup|ping|calendar|panel|workspace-super|workspace-slot|overview|cheatsheet|window-switcher|hotkey|screenshot|wallpaper|layout|mode|desktop|studio) ;;
   *) usage >&2; exit 2 ;;
 esac
 case "$command_name" in
@@ -486,6 +504,10 @@ $install_root" ;;
     sleep "${PENTAD_RESTART_DELAY:-1}"
   done
 else
+  if [ "$command_name" = desktop ] || [ "$command_name" = studio ]; then
+    printf '%s\n' "$ipc_payload" | python3 "$layout_helper" run "$qs_binary" "$install_root" "$layout_json"
+    exit $?
+  fi
   rc=0
   ipc_command=$command_name
   [ "$command_name" != mode ] || ipc_command=modes

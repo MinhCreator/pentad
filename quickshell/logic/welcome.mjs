@@ -141,7 +141,8 @@ function widgetsFor(zone, catalog) {
   const list = [];
   for (const id of Object.keys(isObject(catalog) ? catalog : {}).sort()) {
     const manifest = manifestOf(catalog, id);
-    if (!manifest || manifest.tool || !placeableZones(manifest).includes(zone)) continue;
+    // Studio cards are intentionally authored/imported later, never a Welcome checkbox.
+    if (!manifest || manifest.tool || manifest.id === "pentad.studio-card" || !placeableZones(manifest).includes(zone)) continue;
     list.push(manifest);
   }
   // Built-in widgets first, in the order of the table above, then the rest by id.

@@ -53,7 +53,7 @@ const zonesOf = (id, catalog, saved) => {
 export function applyPreset(widgets, catalog, id, saved) {
   const wanted = zonesOf(id, catalog, saved);
   if (!wanted) return widgets;
-  const managed = trayEntries(widgets, catalog).map(entry => entry.moduleId);
+  const managed = trayEntries(widgets, catalog).map(entry => entry.moduleId).filter(id=>id!=="pentad.studio-card");
   let list = widgets;
   for (const zone of openZoneIds) {
     for (const entry of sectionEntries(list, catalog, zone))
@@ -95,7 +95,7 @@ export function canSave(layout, name) {
 export function savePreset(layout, catalog, name) {
   if (!canSave(layout, name)) return layout;
   const saved = listOf(layout.presets);
-  const managed = trayEntries(layout.widgets, catalog).map(entry => entry.moduleId);
+  const managed = trayEntries(layout.widgets, catalog).map(entry => entry.moduleId).filter(id=>id!=="pentad.studio-card");
   const zones = {};
   for (const zone of zoneIds) {
     zones[zone] = sectionEntries(layout.widgets, catalog, zone).filter(entry => managed.includes(entry.moduleId))

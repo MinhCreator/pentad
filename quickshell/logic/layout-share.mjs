@@ -40,7 +40,7 @@ export function exportLayout(layout, catalog, installed, options) {
     for (const entry of sectionEntries(widgets, catalog, zone)) {
       const manifest = manifestOf(catalog, entry.moduleId);
       // A sidebar tool lives in the tools sheet, not in a section: it travels with the user, not the layout.
-      if (!manifest || manifest.tool) continue;
+      if (!manifest || manifest.tool || entry.moduleId === "pentad.studio-card") continue;
       const placement = widgets.find(item => item.instanceId === entry.instanceId);
       const stored = placement && isObject(placement.settings) ? placement.settings : {};
       const item = { moduleId: entry.moduleId };
