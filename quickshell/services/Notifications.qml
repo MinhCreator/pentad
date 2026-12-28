@@ -268,7 +268,10 @@ QtObject {
                 if (!entry || entry.id !== plan.id) return;
                 if (root.networkLinks) {
                     root.networkLinks.launch(entry.id + ".desktop", function(reply) {
-                        if (!reply.ok) return;
+                        if (!reply.ok) {
+                            root.reportAppRouteProblem(reply.reason);
+                            return;
+                        }
                         if (reply.standard && entry) entry.execute();
                         const state = root.state;
                         const latest = (state.history || []).find(r => r.key === key) || (state.popups || []).find(r => r.key === key);
@@ -341,6 +344,15 @@ QtObject {
     function reportModeProblem(message) {
         if (!nativeEnabled || !controller || !message) return;
         controller.notify({ app: 'Pentad', title: words('Modes'), body: message,
+            rule: 'through', actions: [], hints: {}, expireTimeout: -1 });
+    }
+    function reportAppRouteProblem(reason) {
+        if (!nativeEnabled || !controller) return;
+        let body;
+        if (reason === 'tailscale-profile') body = words('Check the isolated Tailscale profile and its launch permission.');
+        else if (reason === 'tailscale-exit-node') body = words('The configured Tailscale exit node is unavailable.');
+        else return;
+        controller.notify({ app: 'Pentad', title: words('Could not launch the app'), body: body,
             rule: 'through', actions: [], hints: {}, expireTimeout: -1 });
     }
     function setCenterOpen(outputId, open) {
