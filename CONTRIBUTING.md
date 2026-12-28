@@ -16,6 +16,14 @@ Start with [Create a widget](docs/development/create-a-widget.md) and the [examp
 
 Use [Quickshell development](docs/development/quickshell.md) for the runtime, build and live-reload workflow. Keep pure models, native adapters and views separate, use event subscriptions for service state, and give every subscription, timeout and window a clear lifetime. A missing battery is normal, an unknown percentage differs from zero, and a removed audio device invalidates its pending commands.
 
+## Running tests in a restricted environment
+
+Some integration tests start local child processes, bind a loopback HTTP socket or use system
+image decoders. When the test environment explicitly denies one of these operations, the affected
+checks are skipped with the reason. A skipped check is unverified. Run it again in an environment
+that permits the operation when you need full coverage. Graphical checks still require an isolated
+headless session.
+
 ## Pull requests
 
 1. Explain the user-visible behavior and keep the change focused. Title the pull request as a [Conventional Commit](https://www.conventionalcommits.org/): `fix(media): keep the cover in sync`, `feat(settings): …`, or `feat!: …` for a breaking change. Pull requests are squash-merged under that title, and the release changelog is built from it (see [Releasing](docs/development/releasing.md)).

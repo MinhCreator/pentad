@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { requireSubprocess } from '../fixtures/require-subprocess.mjs';
 import { actionCommand, cleanIdentity, createSessionController, lockCommand, parseAccount,
   parseCapability, validSessionId } from '../../quickshell/logic/session-actions.mjs';
 
@@ -119,9 +120,9 @@ function runLock(hypridle, sessionId, withRoot) {
     tool('setsid', `shift; "$@"`);
     tool('pentad', `echo "pentad $*" >> '${log}'`);
     const root = join(dir, 'quickshell');
-    if (withRoot) { execFileSync('mkdir', [root]); writeFileSync(join(root, 'lock.qml'), ''); }
+    if (withRoot) { mkdirSync(root); writeFileSync(join(root, 'lock.qml'), ''); }
     const argv = lockCommand(sessionId, withRoot ? root : '');
-    execFileSync(argv[0], argv.slice(1), { env: { PATH: dir + ':/usr/bin:/bin' } });
+    execFileSync(argv[0], argv.slice(1), { env: { PATH: dir + ':/usr/bin:/bin' }, timeout: 5000 });
     const out = existsSync(log) ? readFileSync(log, 'utf8').trim() : '';
     return out.split(dir).join('$DIR');
   } finally {
@@ -129,12 +130,14 @@ function runLock(hypridle, sessionId, withRoot) {
   }
 }
 
-test('lock goes through logind when hypridle answers it', () => {
+test('lock goes through logind when hypridle answers it', t => {
+  if (!requireSubprocess(t, '/bin/sh', ['-c', ':'])) return;
   assert.equal(runLock(true, '3', true), 'loginctl lock-session 3');
   assert.equal(runLock(true, '', true), 'loginctl lock-session');
 });
 
-test('lock starts the Pentad lock screen itself when no hypridle runs (Super+L did nothing)', () => {
+test('lock starts the Pentad lock screen itself when no hypridle runs (Super+L did nothing)', t => {
+  if (!requireSubprocess(t, '/bin/sh', ['-c', ':'])) return;
   assert.equal(runLock(false, '3', true), 'pentad lock --path $DIR/quickshell');
   assert.equal(runLock(false, '', false), 'pentad lock');
 });

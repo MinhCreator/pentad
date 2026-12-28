@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { requireSubprocess } from '../fixtures/require-subprocess.mjs';
 import { assessScenarioReport, infrastructureBlockReason, parseArgs, rootChecks } from '../../scripts/verify-quickshell.mjs';
 
 test('integration runner requires an explicit Quickshell binary and defaults to a private artifact path', () => {
@@ -16,6 +17,7 @@ test('integration runner requires an explicit Quickshell binary and defaults to 
 });
 
 test('the aggregate build uses private scratch without replacing the checkout runtime', async (t) => {
+  if (!requireSubprocess(t)) return;
   const root = await mkdtemp(path.join(tmpdir(), 'pentad verify build '));
   t.after(() => rm(root, { recursive: true, force: true }));
   const tmp = path.join(root, 'tmp');

@@ -43,6 +43,21 @@ class SpotlightPreview(unittest.TestCase):
         self.assertFalse((self.here / 'cache' / 'thumbnails').exists())
         return json.loads(job.stdout)
 
+    def require_image_decoder(self, target):
+        with patch.dict(os.environ, self.helper_env(), clear=True):
+            import gi
+            try:
+                gi.require_version('GdkPixbuf', '2.0')
+            except ValueError as error:
+                self.skipTest(str(error))
+            from gi.repository import GdkPixbuf, GLib
+            try:
+                GdkPixbuf.Pixbuf.new_from_file(str(target))
+            except GLib.Error as error:
+                if 'Operation not permitted' not in str(error):
+                    raise
+                self.skipTest('the sandbox denies the GdkPixbuf decoder process')
+
     def assert_preview(self, result, kind):
         self.assertTrue(result['available'])
         self.assertEqual(result['kind'], kind)
@@ -68,19 +83,7 @@ class SpotlightPreview(unittest.TestCase):
                            + chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 1, 8, 2, 0, 0, 0))
                            + chunk(b'IDAT', zlib.compress(b'\0\x00\x00\xff\xff\x00\x00'))
                            + chunk(b'IEND', b''))
-        with patch.dict(os.environ, self.helper_env(), clear=True):
-            import gi
-            try:
-                gi.require_version('GdkPixbuf', '2.0')
-            except ValueError as error:
-                self.skipTest(str(error))
-            from gi.repository import GdkPixbuf, GLib
-            try:
-                GdkPixbuf.Pixbuf.new_from_file(str(target))
-            except GLib.Error as error:
-                if 'Operation not permitted' not in str(error):
-                    raise
-                self.skipTest('the sandbox denies the GdkPixbuf decoder process')
+        self.require_image_decoder(target)
         self.assert_preview(self.run_job(target.as_uri()), 'image')
 
     def test_large_deleted_and_malformed(self):
@@ -131,6 +134,7 @@ class SpotlightPreview(unittest.TestCase):
     def test_large_photo(self):
         # The decoder's address space cap must leave room for an ordinary 4K photo.
         photo = self.make_media('photo.jpg', ['-f', 'lavfi', '-i', 'testsrc2=size=3840x2160', '-frames:v', '1'])
+        self.require_image_decoder(photo)
         self.assert_preview(self.run_job(photo.as_uri()), 'image')
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'media tools not installed')

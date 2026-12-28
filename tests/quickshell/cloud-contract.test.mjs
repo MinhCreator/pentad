@@ -1,10 +1,59 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readdirSync,readFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';
-import {defaults,parseDocument} from '../../quickshell/logic/config.mjs';import {exportDesktop,parseDesktop} from '../../quickshell/logic/desktop-share.mjs';
-const catalog={};for(const n of readdirSync(new URL('../../quickshell/widgets',import.meta.url))){const m=JSON.parse(readFileSync(new URL('../../quickshell/widgets/'+n+'/manifest.json',import.meta.url)));catalog[m.id]={manifest:m,builtin:true};}
-const root=new URL('../..',import.meta.url).pathname;
-function py(file){const r=spawnSync('python3',['-I','-c',`import sys,json;sys.path.append(${JSON.stringify(root+'/tools')});import pentad_cloud as c;\ntry: print(json.dumps(c.portable(json.load(sys.stdin))))\nexcept c.CloudError: sys.exit(1)`],{input:JSON.stringify(file),encoding:'utf8'});return r.status===0?JSON.parse(r.stdout):null;}
-test('Cloud independent Python allowlist matches actual JS Desktop exports and rejects private fields',()=>{
- const doc={theme:defaults.theme,layout:parseDocument('layout',JSON.stringify(defaults.layout)).value};const result=exportDesktop(doc,catalog,'My private path');assert.ok(result.ok);
- const normalized=py(result.file);assert.deepEqual(normalized,{...result.file,name:'Synced desktop'});assert.ok(parseDesktop(normalized).ok);
- for(const edit of [f=>f.theme.fontFamily='/home/user/private',f=>f.layout.zones.left[0].settings={token:'secret'},f=>f.layout.zones.left.push({moduleId:'unknown.widget'}),f=>f.layout.barHeight=true,f=>f.layout.zones.left[0].frame.margin=3,f=>f.privateData='x']){const f=structuredClone(result.file);edit(f);assert.equal(parseDesktop(f).ok,false);assert.equal(py(f),null);}
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { defaults, parseDocument } from '../../quickshell/logic/config.mjs';
+import { exportDesktop, parseDesktop } from '../../quickshell/logic/desktop-share.mjs';
+import { requireSubprocess } from '../fixtures/require-subprocess.mjs';
+
+const widgets = new URL('../../quickshell/widgets/', import.meta.url);
+const tools = fileURLToPath(new URL('../../tools', import.meta.url));
+const catalog = {};
+for (const name of readdirSync(widgets)) {
+  const manifest = JSON.parse(readFileSync(new URL(name + '/manifest.json', widgets), 'utf8'));
+  catalog[manifest.id] = { manifest, builtin: true };
+}
+
+function portableInPython(file) {
+  const code = [
+    'import sys, json',
+    'sys.path.append(sys.argv[1])',
+    'import pentad_cloud as cloud',
+    'try: print(json.dumps(cloud.portable(json.load(sys.stdin))))',
+    'except cloud.CloudError: sys.exit(1)',
+  ].join('\n');
+  const result = spawnSync('python3', ['-I', '-c', code, tools], {
+    input: JSON.stringify(file), encoding: 'utf8', timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null, result.stderr);
+  assert.equal(result.stderr, '');
+  if (result.status === 1) return null;
+  assert.equal(result.status, 0);
+  return JSON.parse(result.stdout);
+}
+
+test('Cloud independent Python allowlist matches actual JS Desktop exports and rejects private fields', t => {
+  if (!requireSubprocess(t, 'python3')) return;
+  const doc = { theme: defaults.theme, layout: parseDocument('layout', JSON.stringify(defaults.layout)).value };
+  const result = exportDesktop(doc, catalog, 'My private path');
+  assert.ok(result.ok);
+  const normalized = portableInPython(result.file);
+  assert.deepEqual(normalized, { ...result.file, name: 'Synced desktop' });
+  assert.ok(parseDesktop(normalized).ok);
+
+  for (const edit of [
+    file => { file.theme.fontFamily = '/home/user/private'; },
+    file => { file.layout.zones.left[0].settings = { token: 'secret' }; },
+    file => { file.layout.zones.left.push({ moduleId: 'unknown.widget' }); },
+    file => { file.layout.barHeight = true; },
+    file => { file.layout.zones.left[0].frame.margin = 3; },
+    file => { file.privateData = 'x'; },
+  ]) {
+    const file = structuredClone(result.file);
+    edit(file);
+    assert.equal(parseDesktop(file).ok, false);
+    assert.equal(portableInPython(file), null);
+  }
 });

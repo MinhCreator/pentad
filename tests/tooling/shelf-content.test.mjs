@@ -58,7 +58,13 @@ test('explicit downloads validate images, use XDG downloads, avoid collisions an
         else if (req.url === '/redirect') { res.writeHead(302, { Location: '/image' }); res.end(); }
         else { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(image); }
     });
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    try {
+        await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    } catch (error) {
+        if (!['EACCES', 'EPERM'].includes(error.code)) throw error;
+        t.skip(`The test environment denied binding a loopback socket (${error.code}).`);
+        return;
+    }
     t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
     const base = `http://127.0.0.1:${server.address().port}`;
     const first = await run({ operation: 'download', url: base + '/redirect', label: 'Фото / test' }, env);

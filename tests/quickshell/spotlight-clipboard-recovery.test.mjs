@@ -70,7 +70,9 @@ import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-test('watch command only forwards data explicitly tagged as ordinary clipboard content', () => {
+import { requireSubprocess } from '../fixtures/require-subprocess.mjs';
+test('watch command only forwards data explicitly tagged as ordinary clipboard content', t => {
+  if (!requireSubprocess(t, '/bin/sh', ['-c', ':'])) return;
   const command = service.match(/command: \['wl-paste', '--watch', 'sh', '-c', '([^']+)'\]/)?.[1];
   assert.ok(command);
   const dir = mkdtempSync(join(tmpdir(),'pentad-clipboard-test-'));
@@ -78,10 +80,10 @@ test('watch command only forwards data explicitly tagged as ordinary clipboard c
     const dest = join(dir,'received');
     writeFileSync(join(dir,'cliphist'), '#!/bin/sh\n[ "$1" = store ] && cat > "$RECEIPT"\n', {mode:0o700});
     for (const state of ['nil','clear','sensitive','','future']) {
-      const result = spawnSync('/bin/sh',['-c',command],{input:'fixture', env:{...process.env,PATH:dir+':/usr/bin:/bin',CLIPBOARD_STATE:state,RECEIPT:dest}});
+      const result = spawnSync('/bin/sh',['-c',command],{input:'fixture', timeout:5000, env:{...process.env,PATH:dir+':/usr/bin:/bin',CLIPBOARD_STATE:state,RECEIPT:dest}});
       assert.equal(result.status,0); assert.equal(existsSync(dest),false);
     }
-    const result = spawnSync('/bin/sh',['-c',command],{input:'fixture',env:{...process.env,PATH:dir+':/usr/bin:/bin',CLIPBOARD_STATE:'data',RECEIPT:dest}});
+    const result = spawnSync('/bin/sh',['-c',command],{input:'fixture',timeout:5000,env:{...process.env,PATH:dir+':/usr/bin:/bin',CLIPBOARD_STATE:'data',RECEIPT:dest}});
     assert.equal(result.status,0); assert.equal(readFileSync(dest,'utf8'),'fixture');
   } finally { rmSync(dir,{recursive:true,force:true}); }
 });

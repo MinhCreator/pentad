@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { requireSubprocess } from '../fixtures/require-subprocess.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,7 +73,8 @@ setInterval(() => {}, 1000);
   return { root, binary };
 }
 
-test('live development replaces only Pentad, watches saves, preserves failed builds, and cleans up', { timeout: 30000 }, async () => {
+test('live development replaces only Pentad, watches saves, preserves failed builds, and cleans up', { timeout: 30000 }, async t => {
+  if (!requireSubprocess(t)) return;
   const { root, binary } = await fixture();
   const output = path.join(root, 'dist/quickshell');
   await mkdir(output, { recursive: true });
@@ -124,7 +126,8 @@ test('live development replaces only Pentad, watches saves, preserves failed bui
   }
 });
 
-test('one-time development restart reports build failure and releases its lock', { timeout: 10000 }, async () => {
+test('one-time development restart reports build failure and releases its lock', { timeout: 10000 }, async t => {
+  if (!requireSubprocess(t)) return;
   const { root, binary } = await fixture();
   try {
     await writeFile(path.join(root, 'quickshell/shell.qml'), 'broken');
@@ -135,7 +138,8 @@ test('one-time development restart reports build failure and releases its lock',
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('a lock whose PID now belongs to another process does not block development', { timeout: 10000 }, async () => {
+test('a lock whose PID now belongs to another process does not block development', { timeout: 10000 }, async t => {
+  if (!requireSubprocess(t)) return;
   const { root, binary } = await fixture();
   try {
     await mkdir(path.join(root, 'dist'));
@@ -149,7 +153,8 @@ test('a lock whose PID now belongs to another process does not block development
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('development starts when Quickshell returns text instead of an empty JSON list', { timeout: 10000 }, async () => {
+test('development starts when Quickshell returns text instead of an empty JSON list', { timeout: 10000 }, async t => {
+  if (!requireSubprocess(t)) return;
   const { root, binary } = await fixture();
   let dev;
   try {
@@ -169,7 +174,8 @@ test('development starts when Quickshell returns text instead of an empty JSON l
 });
 
 for (const fail of [false, true]) {
-  test('ecosystem restores the exact installed shell after ' + (fail ? 'startup failure' : 'dev:off'), { timeout: 20000 }, async () => {
+  test('ecosystem restores the exact installed shell after ' + (fail ? 'startup failure' : 'dev:off'), { timeout: 20000 }, async t => {
+    if (!requireSubprocess(t) || !requireSubprocess(t, 'git')) return;
     const { root, binary } = await fixture();
     const prefix = path.join(root, 'channel');
     const installed = path.join(prefix, 'share/pentad/quickshell');
