@@ -10,6 +10,8 @@ New here? Start with the [local Developer SDK](../../sdk/v1/README.md) for a sca
 | [`contracts.d.ts`](contracts.d.ts) | The exact shapes of the manifest, the view properties and the services |
 | [`examples/greeting/`](examples/greeting/) | A complete widget with settings and a translation, ready to copy |
 
+For **headless extensions** and optional action buttons on ordinary widgets, see [Create an extension](../../../docs/development/create-an-extension.md). This additive v1 contract never needs a dummy widget or visible placement.
+
 Contents: [A widget's folder](#a-widgets-folder) · [Manifest](#manifest) · [Island panel](#island-panel) · [View properties](#view-properties) · [Services](#services) · [Settings](#settings) · [Text and translations](#text-and-translations) · [Credentials](#credentials) · [Sidebar tools](#sidebar-tools) · [Spotlight sources](#spotlight-sources) · [Capabilities](#capabilities) · [Audio mixer](#audio-mixer) · [Checks](#checks) · [Compatibility notes](#compatibility-notes) · [Isolation](#isolation-todo)
 
 Widgets target Quickshell 0.3.2 or newer. The API is experimental: it may still change before Pentad 1.0, and every change is listed under [Compatibility notes](#compatibility-notes).
@@ -373,6 +375,8 @@ The built-in `pentad.audio-mixer` reuses one view in `sidebar-right` (under the 
 From a source checkout, run the contract and catalog logic tests with `pnpm run test:qs:logic`, build the shell with `pnpm run build:qs`, and use `pnpm run check:qs` for host Quickshell checks. `tests/quickshell/widget-catalog.test.mjs` keeps the example widget valid: its manifest, the services it uses and its catalogs.
 
 ## Compatibility notes
+
+- External widgets may optionally contribute per-result Spotlight buttons or a bounded background job; each requires separate user consent even when the widget is placed. Legacy v1 widget permissions and Spotlight sources do not grant them. Headless extension manifests are never placed, and older hosts reject them because they have no QML entry.
 
 - **Only version 1 is accepted.** Earlier development snapshots used a provisional version number of 2; those unpublished manifests must change `apiVersion` to `1`. The manifest structure and saved layout/settings documents do not require a migration, and no compatibility alias for the provisional version is provided.
 - **External widgets receive only the documented services.** Earlier development snapshots forwarded every adapter of the runtime's service container to every widget, so an external widget could read undocumented members such as `services.config`, `services.plugins`, `services.fileTools`, `services.desktop` or `services.popups`. These members are host-internal and are now `undefined` for external widgets (`services.chat` is `null`); built-in widgets are unchanged. An external widget that relied on one of them must use a documented service instead, or guard the member (`services.config && …`) and degrade. `apiVersion` stays `1`: the documented contract did not change.

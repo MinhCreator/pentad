@@ -178,15 +178,12 @@ FocusScope {
                     id: randomHintAnchor
                     anchors.fill: parent
                     readonly property bool wantsHint: toolbar.compact && (randomHover.hovered || random.visualFocus)
-                    // A warm hint can open immediately and move pointer ownership. Let the
-                    // hover binding finish before a popup change can feed back into it.
-                    function updateHint() { randomHint.shown = wantsHint; }
-                    onWantsHintChanged: Qt.callLater(updateHint)
                     HoverHandler { id: randomHover; enabled: toolbar.compact }
                     PentadHint {
                         id: randomHint
                         objectName: "wallpaper-random-hint"
                         text: random.accessibleName
+                        shown: randomHintAnchor.wantsHint
                     }
                 }
             }

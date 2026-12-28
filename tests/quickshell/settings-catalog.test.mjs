@@ -23,7 +23,7 @@ test('catalog has the twenty-six pages and validates', () => {
   // switch that reads them, and the widget, game adapter, game store and cut-out model installers sit with what they install,
   // and the layout studio edits the layout through the layout editor's session on the Widgets page;
   // every other panel shows a live device or system service.
-  for (const [page, item] of items.filter(([, item]) => item.control === 'panel' && !['notification-apps', 'important-notifications', 'game-apps', 'game-launch', 'game-stores', 'game-art', 'game-profiles', 'game-adapters', 'gamepad', 'widget-sources', 'catalog', 'layout-studio', 'studio-cards'].includes(item.panel)))
+  for (const [page, item] of items.filter(([, item]) => item.control === 'panel' && !['notification-apps', 'important-notifications', 'game-apps', 'game-launch', 'game-stores', 'game-art', 'game-profiles', 'game-adapters', 'gamepad', 'widget-sources', 'catalog', 'extensions', 'layout-studio', 'studio-cards'].includes(item.panel)))
     assert.ok(['devices', 'system'].includes(page.group), `${page.id}.${item.key} panels live on device or system pages`);
   const result = validateCatalog(pages);
   assert.equal(result.ok, true, JSON.stringify(result.errors));

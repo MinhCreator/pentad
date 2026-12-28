@@ -65,7 +65,29 @@ export type SettingsField = SettingsFieldMetadata
     | { kind: 'select'; default?: SettingValue; options: SettingsOption[] }
     | { kind: 'color'; default?: string }
   );
+export interface ExtensionAction {
+  id: string; title: string; icon?: string; kinds: ('app' | 'file')[];
+  /** A field is valid only for its single result kind. Omit for category-only context. */
+  fields?: [] | ['desktopId'] | ['path'];
+}
+export interface ExtensionContributions {
+  apiVersion: 1;
+  /** A package-local, self-contained Python file, never loaded as shell code. */
+  worker: string;
+  hooks?: { 'spotlight.result'?: ExtensionAction[] };
+  background?: { title: string; intervalSeconds: number };
+}
+export interface HeadlessExtensionManifest {
+  kind: 'extension'; id: string; name: string; version: string; apiVersion: 1;
+  contributes: ExtensionContributions;
+}
+export type ExtensionEvent = { apiVersion: 1; event: 'background.tick' } | {
+  apiVersion: 1; event: 'spotlight.result'; actionId: string;
+  context: { kind: 'app'; desktopId?: string } | { kind: 'file'; path?: string };
+};
 export interface WidgetManifest {
+  kind?: 'widget';
+  contributes?: ExtensionContributions;
   id: string; name: string; version: string; apiVersion: 1;
   entry: string; controller?: string; allowedSlots: WidgetSlot[];
   /** If omitted, sections are derived from allowedSlots. */

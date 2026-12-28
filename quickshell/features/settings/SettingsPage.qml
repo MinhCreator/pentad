@@ -55,6 +55,7 @@ Item {
     Component.onCompleted: {
         resolveTab();
         ready = true;
+        if (services.settings.fieldRequest) Qt.callLater(revealRequestedField);
     }
     // A page or tab change, or coming back from search, fades the content in. Opacity only, so the
     // layout is final from the first frame; nothing fades while the page is first built.
@@ -80,6 +81,8 @@ Item {
     Connections {
         target: root.services.settings
         function onTabIdChanged() { if (root.pageOverride === null) root.resolveTab(); }
+        ignoreUnknownSignals: true
+        function onFieldRequestChanged() { if (root.services.settings.fieldRequest) Qt.callLater(root.revealRequestedField); }
     }
 
     // Scrolls the page so `item` (a control on it) is in view: keyboard focus follows it, and the game
@@ -92,6 +95,26 @@ Item {
         const bottom = point.y + item.height + Metrics.space4;
         if (top < flick.contentY) flick.contentY = Math.max(0, top);
         else if (bottom > flick.contentY + flick.height) flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, bottom - flick.height));
+    }
+    function revealRequestedField() {
+        const settings = root.services.settings;
+        const key = settings.fieldRequest;
+        if (!key || root.pageOverride !== null || !root.findItem(key)) return;
+        function find(node) {
+            if (node.objectName === "settings-field-" + key) return node;
+            for (const child of node.children || []) {
+                const match = find(child);
+                if (match) return match;
+            }
+            return null;
+        }
+        const item = find(body);
+        const flick = scroll.contentItem;
+        if (item && flick && flick.contentY !== undefined) {
+            const point = item.mapToItem(body, 0, 0);
+            flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, point.y - Metrics.space4));
+            settings.fieldRequest = "";
+        }
     }
     function findItem(key) {
         if (!page) return null;

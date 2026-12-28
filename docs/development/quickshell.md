@@ -226,6 +226,78 @@ A Tailscale rule uses a separately enrolled daemon in a named Linux network name
 
 Tailscale app routes are for native Wayland apps that start a fresh process. They disable the inherited D-Bus addresses, X11 display and common host resolver sockets. A network namespace covers IP sockets opened by the app and its children. The desktop and filesystem are still shared, so the app must not delegate network work to an already-running instance, a sandbox launcher or a host service over a local socket. Use a separate app profile when necessary. The output chain blocks [Tailscale's direct peer address ranges](https://tailscale.com/docs/reference/reserved-ip-addresses) for apps. The daemon profile uses `--accept-routes=false` to keep advertised subnet routes out of the app namespace.
 
+#### Experimental one-shot launch profiles
+
+Enable launch profiles in Settings → System → Experimental. The existing per-app rule is
+still the default Open action; an explicitly chosen profile replaces it for **one** fresh
+launch from Spotlight only. The optional fields on the existing version 1 document are
+`experimental` (defaults to false) and `profiles` (defaults to an empty object). Each
+profile has a stable ID and a `name`, `kind` and `target`; existing records require no
+migration. Old versions ignore these fields but cannot execute profiles. Disabling the
+experimental switch preserves profile definitions without enabling them. Launches do not write
+the store or replace an app's saved Network → Applications rule. A stale selection (edited or
+removed profile, changed revision) must be chosen again.
+
+The launcher rejects terminal entries, opaque command wrappers (including Flatpak, Snap,
+Steam and generic shell/launcher commands), and detected running app processes. Spotlight also
+checks the current windows; the backend inspects same-user Linux processes. If this list is
+unreadable, it refuses the launch. This is intentionally conservative and may refuse some
+multi-instance apps. A desktop entry, shell script or app can still use its own broker or
+existing host IPC; a window is not a security boundary. Do not treat this as guaranteed
+per-window isolation, or an instruction to close another app automatically.
+
+- **Proxy**: explicit HTTP/SOCKS5 environment, with inherited proxy exceptions cleared. Only
+  apps that respect these variables use it; neither filesystem nor IP-level isolation is
+  implied. No network request is made just to check the proxy.
+- **WireGuard**: the existing vopono daemon and trusted custom profile, with namespace, user
+  and route checks. For an explicit profile both IPv4 and available IPv6 routing must use the
+  tunnel (an unreachable IPv6 destination is accepted). The launch environment strips the
+  inherited X11, D-Bus and common service broker addresses. vopono's kill switch and configured
+  resolver remain prerequisites; these route checks do not prove peer reachability, DNS
+  behavior or absence of all host-service delegation.
+- **Tailscale**: uses the existing independently enrolled, root-installed Pentad namespace with
+  the default-deny output filter. It checks that the specified exit node is the active one,
+  and **never switches** that namespace's exit node: changing it would affect already running
+  applications. Several saved profiles may refer to different nodes, but only the currently
+  active isolated node can be used until the operator changes it independently.
+- **Offline sandbox**: optional Bubblewrap (`bubblewrap` on Arch) and a native Wayland session
+  with unprivileged user namespaces. New network, mount, user, PID and IPC namespaces, empty
+  temporary home, read-only host system runtime, no host files or D-Bus/X11 socket, and no
+  network interface except loopback. A fixed wrapper acknowledges a spawned application only
+  after checking the namespace separation. The application and session data are temporary;
+  hardware acceleration, clipboard or other compositor capabilities, and apps needing host
+  services can behave differently or fail. The compositor socket remains shared; this is not
+  a VM or a guarantee against malicious programs. Requires a direct native program from
+  `/usr` or `/opt`; no automatic direct launch on refusal.
+- **VM console**: optional `libvirt` and `virt-viewer`, with an explicitly named, already running
+  local `qemu:///session` guest. The separate Open VM console action uses virt-viewer. It does
+  not start or modify the VM, copy files or execute a host desktop command inside the guest.
+  Guest application execution requires a future explicitly configured guest protocol.
+
+For recognized native Firefox and Chromium-family desktop entries only, WireGuard and
+Tailscale also offer an explicit **new browser profile** action even when the ordinary browser
+is running. Pentad checks the exact desktop ID and command line against installed trusted
+native package executables; unsupported launchers, custom flags, managed browser policies
+and missing Wayland prerequisites hide or block the action. It launches the actual native
+binary, not a wrapper which may inject ambient flags. Firefox uses `-new-instance -profile`
+(the old `-no-remote` flag is no longer effective in current Firefox); Chromium uses a
+distinct `--user-data-dir`. Every invocation allocates a different owner-only temporary
+directory for the browser profile and HOME/XDG directories. It does not read or modify the
+ordinary browser profile and starts at a blank page. The fresh browser has no existing
+cookies; its local data may remain under `/tmp/pentad-browser-*` until the system's temporary
+file cleanup. Pentad deliberately does not delete these directories at a presumed browser
+exit, since browser descendants may still be alive. This is separate from the offline
+filesystem sandbox, and does not guarantee protection from app-driven local IPC, browser
+policies outside the recognized paths, or any other existing host network service. The
+normal Open action and proxy profile behavior are unchanged. Each WireGuard profile is
+independent; the existing single isolated Tailscale namespace still only accepts its currently
+active exit node. No arbitrary application can bypass the running-app guard.
+
+Readiness indicates the local prerequisites currently found, not a live tunnel test or
+confirmation that a Wayland app will successfully render. Neither setup nor launch installs
+packages or silently falls back to the host app. A failed launch leaves the existing rule and
+profile settings untouched.
+
 #### Isolated Tailscale setup
 
 This opt-in setup requires systemd, Tailscale, iproute2, nftables and sudo. Install the three files from a trusted Pentad release. These examples use the repository's `tools/` directory, which the built runtime ships as `helpers/`.

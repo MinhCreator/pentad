@@ -138,8 +138,8 @@ PanelWindow {
             if (spotlight.group(spotlight.results[i]) !== firstGroup) return '';
         return firstGroup;
     }
-    // Surfaces are frosted: translucent here, blurred by the compositor's layer rule for 'pentad-spotlight'.
-    readonly property color glassFill: Theme.spotlightFill
+    // Draw the themed fill and shadow in a single pass.
+    readonly property color surfaceFill: Theme.spotlightFill
     readonly property var activeContent: content.item
     readonly property var search: activeContent?.searchField || null
     readonly property var resultKeys: activeContent?.resultKeys || null
@@ -278,6 +278,23 @@ PanelWindow {
         const shift = !!(event.modifiers & Qt.ShiftModifier);
         const alt = !!(event.modifiers & Qt.AltModifier);
         if (search?.inputMethodComposing) return;
+        if (event.isAutoRepeat && [Qt.Key_Return, Qt.Key_Enter].includes(event.key)) { event.accepted = true; return; }
+        if (spotlight.page === 'launch-profiles') {
+            if (event.key === Qt.Key_Escape) spotlight.back();
+            else if ([Qt.Key_Down, Qt.Key_Up, Qt.Key_Tab, Qt.Key_Backtab].includes(event.key)) {
+                spotlight.move(event.key === Qt.Key_Up || event.key === Qt.Key_Backtab || (event.key === Qt.Key_Tab && shift) ? -1 : 1);
+            } else if ([Qt.Key_Return, Qt.Key_Enter].includes(event.key) && !event.isAutoRepeat) {
+                if (spotlight.launchProfilesLoading) { event.accepted = true; return; }
+                if (spotlight.actionIndex === spotlight.launchRows.length) spotlight.launchProfileSettings();
+                else spotlight.chooseLaunchProfile(spotlight.launchRows[spotlight.actionIndex]?.id);
+            }
+            event.accepted = true; return;
+        }
+        if ([Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+            if (spotlight.page === 'results' && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier))
+                menuPoint = Qt.point(-1, -1);
+            if (spotlight.contributions?.enterKey(event.modifiers, event.isAutoRepeat)) { event.accepted = true; return; }
+        }
         if (ctrl && !shift && !alt && event.key === Qt.Key_F) {
             if (!event.isAutoRepeat) openGuide();
             event.accepted = true; return;
@@ -383,7 +400,6 @@ PanelWindow {
             // Shift+Enter on a file shows it in its folder.
             else if (shift && spotlight.page === 'results' && spotlight.selectedResult?.category === 'file')
                 spotlight.runAction('reveal');
-            else if (spotlight.page === 'actions') spotlight.runAction(spotlight.actions[spotlight.actionIndex]?.id);
             else if (clipboardAction && !ctrl && !shift && !alt) {
                 if (!event.isAutoRepeat) spotlight.recoverClipboard?.();
             } else spotlight.activate();
@@ -513,8 +529,8 @@ PanelWindow {
                 function tileIndexAt(item, point) { return item?.tileAt?.(point); }
                 function pickAt(point) {
                     if (window.spotlight.page === 'actions') {
-                        const index = childAtScene(menuColumn, point)?.index;
-                        if (index !== undefined) window.spotlight.actionIndex = index;
+                        const index = actionList.indexAtScenePoint(point);
+                        if (index >= 0) window.spotlight.actionIndex = index;
                         return;
                     }
                     if (window.spotlight.page !== 'results' || window.guideOpen) return;
@@ -691,7 +707,7 @@ PanelWindow {
                                     // only where the section title does not already say it.
                                     PentadText {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        visible: text.length > 0 && !body.previewing && !window.home && !accessory.quick && (!dock.narrow || entry.selected)
+                                        visible: text.length > 0 && !body.previewing && !window.home && !accessory.quick && !(extras.visible && row.width < 520) && (!dock.narrow || entry.selected)
                                         text: entry.selected ? window.spotlight.primaryLabel(entry.result)
                                             : entry.group !== window.spotlight.group({ category: entry.result.category })
                                             ? window.kind(entry.result) : ''
@@ -700,14 +716,27 @@ PanelWindow {
                                     }
                                     PentadIcon {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        visible: entry.selected && !body.previewing && !window.home && !accessory.quick
+                                        visible: entry.selected && !body.previewing && !window.home && !accessory.quick && !(extras.visible && row.width < 520)
                                         pixelSize: 18
                                         source: Qt.resolvedUrl('../assets/icons/spotlight/return.svg')
                                         color: Theme.tokens.textMuted
                                     }
+                                    SpotlightContributionStrip {
+                                        id: extras
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        controller: window.spotlight.contributions || null
+                                        result: entry.result; resultIndex: entry.at
+                                        // A wide list can show one native and one extension action. Narrow rows keep the title.
+                                        capacity: row.width >= 396 ? 2 : 1
+                                        revealed: !window.spotlight.pending && (entry.selected || accessory.quick)
+                                        onTriggering: button => {
+                                            window.menuPoint = button.mapToItem(root, button.width, button.height);
+                                            search.forceActiveFocus();
+                                        }
+                                    }
                                     // The pointer's row offers Pin (apps) and its actions menu.
                                     RowButton {
-                                        visible: accessory.quick && entry.result.category === 'app'
+                                        visible: accessory.quick && entry.result.category === 'app' && !extras.visible
                                         label: entry.pinned ? window.services.text('Unpin') : window.services.text('Pin')
                                         iconSource: Qt.resolvedUrl('../assets/icons/material/stash/push-pin-symbolic.svg')
                                         active: entry.pinned
@@ -715,7 +744,7 @@ PanelWindow {
                                     }
                                     RowButton {
                                         id: more
-                                        visible: accessory.quick
+                                        visible: accessory.quick || (entry.selected && extras.visible)
                                         label: window.services.text('More actions')
                                         iconSource: Qt.resolvedUrl('../assets/icons/material/stash/more-horiz-symbolic.svg')
                                         onClicked: {
@@ -774,9 +803,9 @@ PanelWindow {
                         id: capsule
                         objectName: 'spotlight-capsule'
                         width: parent.width; height: 56
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: height / 2; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         ToolButton {
                             id: home
                             x: 10; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36
@@ -895,9 +924,9 @@ PanelWindow {
                         y: capsule.height + 8
                         width: parent.width
                         height: body.height + filterBar.height + 2 * pad
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: Metrics.attachedRadius; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         Behavior on height { enabled: window.settled; PentadEffectsAnimation { speed: 'default' } }
                         Flickable {
                             id: filterBar
@@ -1010,6 +1039,22 @@ PanelWindow {
                                                 Accessible.name: result.title || ''
                                                 padding: 0
                                                 onClicked: window.spotlight.activate(index)
+                                                RowButton {
+                                                    id: tileActions
+                                                    objectName: 'spotlight-tile-more-' + tile.index
+                                                    anchors.right: parent.right; anchors.top: parent.top
+                                                    anchors.verticalCenter: undefined
+                                                    width: 24; height: 24; z: 1
+                                                    visible: (tile.selected || tile.hovered) && !window.spotlight.pending
+                                                        && (window.spotlight.contributions?.rowsFor(tile.result).length || 0) > 0
+                                                    label: window.services.text('More actions')
+                                                    iconSource: Qt.resolvedUrl('../assets/icons/material/stash/more-horiz-symbolic.svg')
+                                                    onClicked: {
+                                                        window.spotlight.selectedIndex = tile.index;
+                                                        window.openMenu(tileActions, width, height);
+                                                        search.forceActiveFocus();
+                                                    }
+                                                }
                                                 TapHandler {
                                                     acceptedButtons: Qt.RightButton
                                                     onTapped: (point) => {
@@ -1516,7 +1561,7 @@ PanelWindow {
                             x: body.x + ((list.visible ? list.width : body.width) - width) / 2; y: body.y + body.height - height - Metrics.space2 - body.footerHeight
                             extent: height / 2; clipContent: false
                             fill: Theme.tokens.surfaceOverlay
-                            castsShadow: true
+                            castsShadow: true; singlePassShadow: true
                             Row {
                                 id: noticeRow
                                 anchors.centerIn: parent
@@ -1553,6 +1598,36 @@ PanelWindow {
                         }
                     }
                 }
+                // A distinct, bounded picker. It never doubles as the ordinary launcher.
+                Item {
+                    id: launchLayer
+                    anchors.fill: parent
+                    visible: window.spotlight.page === 'launch-profiles'
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.AllButtons
+                        onPressed: { window.spotlight.back(); search.forceActiveFocus(); }
+                    }
+                    SpotlightLaunchMenu {
+                        id: launchMenu
+                        services: window.services
+                        appTitle: window.spotlight.selectedResult?.title || ''
+                        rows: launchLayer.visible ? window.spotlight.launchRows || [] : []
+                        selection: window.spotlight.actionIndex
+                        pending: window.spotlight.pending
+                        loading: window.spotlight.launchProfilesLoading === true
+                        error: window.spotlight.error
+                        availableHeight: Math.max(0, root.height - 16)
+                        readonly property point at: window.menuPoint.x >= 0 ? window.menuPoint
+                            : body.mapToItem(root, Math.max(0, body.width - width - 8), 0)
+                        width: Math.min(356, root.width - 16, dock.width - 16)
+                        height: implicitHeight
+                        x: Math.max(8, Math.min(root.width - width - 8, at.x))
+                        y: Math.max(8, Math.min(root.height - height - 8, at.y))
+                        onChosen: profileId => window.spotlight.chooseLaunchProfile(profileId)
+                        onManage: window.spotlight.launchProfileSettings()
+                    }
+                }
                 // The actions menu: at the pointer after a right-click or ⋯, beside the selection from the keyboard.
                 // A press anywhere else closes it, like any menu on the desktop.
                 Item {
@@ -1572,12 +1647,14 @@ PanelWindow {
                             ? body.mapToItem(root, pane.x + 8, Math.max(0, pane.height - height))
                             : body.mapToItem(root, Math.max(0, body.width - width - 8), Math.min(body.height, 48))
                         readonly property point at: window.menuPoint.x >= 0 ? window.menuPoint : keyboardPoint
-                        width: 248; height: menuColumn.implicitHeight + 12
+                        width: Math.min(272, Math.max(0, root.width - 16))
+                        height: Math.min(Math.max(0, root.height - 16), (menuLayer.visible ? window.spotlight.actions : [])
+                            .reduce((n, item) => n + (item.ownerId ? 47 : 34), 12))
                         x: Math.max(8, Math.min(root.width - width - 8, at.x))
                         y: Math.max(8, Math.min(root.height - height - 8, at.y))
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: Metrics.radiusLarge; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         // Grows out of the point it was opened at.
                         property real pop: menuLayer.visible ? 1 : 0
                         Behavior on pop { PentadSpatialAnimation { speed: 'fast' } }
@@ -1587,47 +1664,16 @@ PanelWindow {
                             origin.y: Math.max(0, Math.min(menu.height, menu.at.y - menu.y))
                             xScale: 0.92 + 0.08 * menu.pop; yScale: xScale
                         }
-                        Column {
-                            id: menuColumn
-                            x: 6; y: 6; width: parent.width - 12
-                            Repeater {
-                                model: menuLayer.visible ? window.spotlight.actions : []
-                                delegate: ItemDelegate {
-                                    id: action
-                                    required property var modelData
-                                    required property int index
-                                    readonly property bool selected: index === window.spotlight.actionIndex
-                                    readonly property bool danger: modelData.id === 'delete'
-                                    width: menuColumn.width; height: 34
-                                    hoverEnabled: true; focusPolicy: Qt.NoFocus
-                                    Accessible.name: modelData.label
-                                    enabled: !window.spotlight.pending
-                                    leftPadding: 10; rightPadding: 8; topPadding: 0; bottomPadding: 0
-                                    onClicked: { window.spotlight.runAction(modelData.id); search.forceActiveFocus(); }
-                                    contentItem: Item {
-                                        PentadText {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: Math.max(0, parent.width - shortcut.width - 12)
-                                            text: action.modelData.label
-                                            color: action.danger ? Theme.tokens.error
-                                                : action.selected ? Theme.tokens.text : Theme.tokens.textStrong
-                                            textFormat: Text.PlainText; wrapMode: Text.NoWrap; elide: Text.ElideRight
-                                        }
-                                        Keycap {
-                                            id: shortcut
-                                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                                            visible: keys.length > 0
-                                            keys: window.keyLabel(action.modelData.shortcut)
-                                        }
-                                    }
-                                    background: ContinuousSurface {
-                                        x: Metrics.space1; y: x; width: action.width - 2 * x; height: action.height - 2 * y
-                                        extent: Metrics.radiusLarge - 6; clipContent: false
-                                        visible: action.selected
-                                        fill: Theme.tokens.layerSelected
-                                            }
-                                }
-                            }
+                        SpotlightActionList {
+                            id: actionList
+                            x: 6; y: 6; width: parent.width - 12; height: Math.max(0, parent.height - 12)
+                            services: window.services
+                            model: menuLayer.visible ? window.spotlight.actions : []
+                            keyLabel: window.keyLabel
+                            capture: row => window.spotlight.armMenuAction(row)
+                            currentIndex: window.spotlight.actionIndex
+                            busy: window.spotlight.pending
+                            onChosen: choice => { window.spotlight.invokeMenuAction(choice); search.forceActiveFocus(); }
                         }
                     }
                 }

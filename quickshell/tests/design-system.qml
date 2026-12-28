@@ -347,17 +347,17 @@ ShellRoot {
             demoHelp.helpPopup.enter = null;
             demoHelp.helpPopup.exit = null;
             demoHelp.forceActiveFocus(Qt.TabFocusReason);
-            const helpFocusWorks = demoHelp.helpPopup.visible && !demoHelp.pinned && !demoHelp.ToolTip.visible
+            const helpFocusWorks = demoHelp.helpHint.visible && !demoHelp.helpPopup.visible && !demoHelp.pinned && !demoHelp.ToolTip.visible
                 && demoHelp.activeFocus;
             demoSurface.forceActiveFocus();
             demoHelp.helpPopup.close();
             root.pointer.mouseMove(demoHelp, 14, 14, 0, Qt.NoButton, Qt.NoModifier);
-            const hoverArmed = demoHelp.hovered && demoHelp.helpHoverTimer.running && !demoHelp.helpPopup.visible;
+            const hoverArmed = demoHelp.hovered && demoHelp.helpHoverTimer.running && !demoHelp.helpHint.visible && !demoHelp.helpPopup.visible;
             demoHelp.helpHoverTimer.triggered();
-            const helpHoverWorks = hoverArmed && demoHelp.helpPopup.visible && !demoHelp.pinned
+            const helpHoverWorks = hoverArmed && demoHelp.helpHint.visible && !demoHelp.helpPopup.visible && !demoHelp.pinned
                 && !demoHelp.ToolTip.visible;
             root.pointer.mouseClick(demoHelp, 14, 14, Qt.LeftButton, Qt.NoModifier, 0);
-            const helpPointerWorks = demoHelp.helpPopup.visible && demoHelp.pinned
+            const helpPointerWorks = demoHelp.helpPopup.visible && !demoHelp.helpHint.visible && demoHelp.pinned
                 && demoHelp.helpLabel.text === demoHelp.helpText
                 && demoHelp.helpLabel.implicitHeight > 0;
             const helpTailWorks = Math.abs(demoHelp.helpPopup.x + demoHelp.helpPopup.placement.tail

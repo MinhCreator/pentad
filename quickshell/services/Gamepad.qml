@@ -4,6 +4,7 @@ import QtQml
 import Quickshell.Io
 import qs.theme
 import "../logic/gamepad.mjs" as Rules
+import "../logic/spotlight-contributions.mjs" as ResultActions
 import "../logic/game-library.mjs" as Library
 import "../logic/workspaces.mjs" as Workspaces
 
@@ -116,12 +117,9 @@ QtObject {
             openSurface(Rules.nextSurface(Rules.surfaceOf(where), command === "surface-previous" ? -1 : 1));
         } else if (where === "games" || where === "search") {
             if (command === "up" || command === "down") spotlight.move(command === "up" ? -1 : 1);
-            else if (command === "actions") spotlight.showActions();
+            else if (command === "actions" && spotlight.page !== "launch-profiles") spotlight.showActions();
             else if (command === "back") { if (!spotlight.back()) spotlight.close(); }
-            else if (command === "accept") {
-                if (spotlight.page === "actions") spotlight.runAction(spotlight.actions[spotlight.actionIndex] ? spotlight.actions[spotlight.actionIndex].id : "");
-                else spotlight.activate();
-            }
+            else if (command === "accept") ResultActions.confirmGamepadChoice(spotlight);
         } else if (where === "windows") {
             if (command === "back") services.navigation.dismissTop();
             else overviewCommand(command);

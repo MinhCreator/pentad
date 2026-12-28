@@ -1,5 +1,6 @@
 Services 1.0 Services.qml
 Spotlight 1.0 Spotlight.qml
+SpotlightContributions 1.0 SpotlightContributions.qml
 SpotlightHelper 1.0 SpotlightHelper.qml
 SpotlightCommand 1.0 SpotlightCommand.qml
 SpotlightFilePreview 1.0 SpotlightFilePreview.qml
@@ -37,6 +38,7 @@ ClipAudioSession 1.0 ClipAudioSession.qml
 InstantText 1.0 InstantText.qml
 SubmapState 1.0 SubmapState.qml
 Plugins 1.0 Plugins.qml
+ExtensionHost 1.0 ExtensionHost.qml
 Weather 1.0 Weather.qml
 WeatherRequest 1.0 WeatherRequest.qml
 Chat 1.0 Chat.qml

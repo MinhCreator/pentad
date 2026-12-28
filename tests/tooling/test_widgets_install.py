@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,25 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.call({"operation": "install", "token": again["token"], "path": "greeting"})["reason"], "exists")
         self.assertTrue(self.call({"operation": "remove", "id": "example.greeting"})["ok"])
         self.assertFalse(target.exists())
+
+    def test_headless_extension_installs_from_reviewed_git_via_existing_flow_without_a_view_or_grants(self):
+        target = self.repo / "extension"
+        shutil.copytree(ROOT / "packages/widget-api/v1/examples/extension", target)
+        git("add", "extension", cwd=self.repo)
+        git("commit", "-q", "-m", "extension", cwd=self.repo)
+        found = self.call({"operation": "inspect", "url": self.url})
+        self.assertTrue(found["ok"], found)
+        entry = next(i for i in found["widgets"] if i["manifest"].get("kind") == "extension")
+        self.assertNotIn("entry", entry["manifest"])
+        self.assertTrue(self.call({"operation": "install", "token": found["token"], "path": entry["path"]})["ok"])
+        req = json.dumps({"operation": "list", "ids": ["example.hello"]})
+        result = subprocess.run([sys.executable, "-B", str(ROOT / "tools/pentad_extensions.py")], env=self.env,
+                                input=req, text=True, capture_output=True, check=True, timeout=5)
+        info = json.loads(result.stdout)["items"][0]
+        self.assertTrue(info["available"])
+        self.assertFalse(info["actions"][0]["enabled"])
+        self.assertFalse(info["background"]["enabled"])
+        self.assertTrue(self.call({"operation": "remove", "id": "example.hello"})["ok"])
 
     def test_a_shared_layout_is_listed_beside_the_widgets(self):
         (self.repo / "pentad-layout.json").write_text(json.dumps({"format": "pentad-layout", "version": 1, "name": "Desk",

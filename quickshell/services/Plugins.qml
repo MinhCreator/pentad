@@ -16,6 +16,27 @@ QtObject {
     property var services: null
     property string pluginsRoot: (Quickshell.env('XDG_CONFIG_HOME') || Quickshell.env('HOME') + '/.config') + '/pentad/plugins'
     property var catalog: ({})
+    // Headless packages are discovered by the same readers but never enter the widget loader.
+    property var contributionFolders: ({})
+    readonly property ExtensionHost extensions: ExtensionHost {
+        owners: Object.values(registry.contributionFolders).sort()
+        blocked: registry.safeMode || !registry.services || !!registry.services.preview
+        helperPath: registry.widgetsHelper ? registry.widgetsHelper.replace(/pentad_widgets\.py$/, 'pentad_extensions.py') : ''
+    }
+    function trackContribution(baseUrl, id) {
+        const key = String(baseUrl);
+        const old = contributionFolders[key];
+        if (old === id || (!old && !id)) { if (id) extensions.refresh(); return; }
+        const next = Object.assign({}, contributionFolders);
+        if (id) next[key] = id; else delete next[key];
+        contributionFolders = next;
+    }
+    function forgetFolder(baseUrl) {
+        trackContribution(baseUrl, '');
+        const next = Object.assign({}, catalog);
+        const id = Object.keys(next).find(k => !next[k].builtin && String(next[k].baseUrl) === String(baseUrl));
+        if (id) { delete next[id]; catalog = next; revision++; changeNotice.restart(); }
+    }
     property var errors: ({})
     property var controllers: ({})
     property int revision: 0
@@ -49,10 +70,17 @@ QtObject {
         // ids even before their manifest loads; a late built-in always wins.
         if (!builtin && ((existing && existing.builtin) || builtinEntries.some(item => item.id === manifest.id)))
             return { ok: false, errors: ['External plugin cannot replace a built-in ID'] };
-        if (existing && existing.builtin === builtin && existing.manifest.controller !== manifest.controller)
+        if (manifest.kind !== 'extension' && existing && existing.builtin === builtin && existing.manifest.controller !== manifest.controller)
             return { ok: false, errors: ['Controller entry changed; restart required'] };
         // `manifest` is what the host shows (an external widget's own catalog already applied);
         // `source` is the file as written.
+        if (!builtin && manifest.kind === 'extension') {
+            if (Object.keys(catalog).some(id => !catalog[id].builtin && String(catalog[id].baseUrl) === String(baseUrl))) forgetFolder(baseUrl);
+            if (!String(baseUrl).endsWith('/' + manifest.id + '/')) return {ok:false,errors:['Install the extension in a folder named after its id']};
+            trackContribution(baseUrl, manifest.id);
+            return {ok:true};
+        }
+        if (!builtin) trackContribution(baseUrl, manifest.contributes && String(baseUrl).endsWith('/' + manifest.id + '/') ? manifest.id : '');
         const own = builtin ? null : widgetCatalogs[baseUrl] || null;
         const next = Object.assign({}, catalog);
         // One manifest per external folder. Retire its old id only after the
@@ -85,6 +113,7 @@ QtObject {
                 errors = remaining;
             }
         } catch (error) {
+            if (!builtin) trackContribution(baseUrl, '');
             errors = Object.assign({}, errors, { [baseUrl]: error.message });
             // The only place a widget author sees why a folder was not accepted: `pentad logs`.
             if (!builtin) console.warn('Widget manifest ' + baseUrl + 'manifest.json: ' + error.message);
@@ -245,12 +274,14 @@ QtObject {
             id: external
             required property url fileUrl
             readonly property string baseUrl: fileUrl + '/'
+            Component.onDestruction: registry.forgetFolder(baseUrl)
             property FileView manifestFile: FileView {
                 path: external.baseUrl + 'manifest.json'
                 watchChanges: true
                 printErrors: false
                 onFileChanged: reload()
                 onLoaded: registry.loadText(text(), external.baseUrl, false)
+                onLoadFailed: registry.forgetFolder(external.baseUrl)
             }
             // The widget's own translations for the interface language, when it ships them.
             property FileView catalogFile: FileView {

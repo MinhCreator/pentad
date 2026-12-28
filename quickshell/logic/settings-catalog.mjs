@@ -531,11 +531,18 @@ export const pages = [
   },
   {
     id: 'catalog', group: 'shell', icon: 'material/extension-symbolic.svg', label: 'Store',
-    summary: 'Widgets, themes, automation templates, games and translations',
+    summary: 'Browse add-ons and manage installed extensions',
     keywords: ['catalog', 'store', 'install', 'download', 'widgets', 'adapters', 'themes', 'translations', 'spotlight', 'automation'],
-    sections: [{ id: 'discover', label: 'Store', items: [
-      { key: 'catalogPanel', kind: 'text', control: 'panel', panel: 'catalog', label: 'Store' },
-    ] }],
+    tabs: [{ id: 'discover', label: 'Browse' }, { id: 'extensions', label: 'Extensions' }],
+    sections: [
+      { id: 'discover', tab: 'discover', label: 'Store', items: [
+        { key: 'catalogPanel', kind: 'text', control: 'panel', panel: 'catalog', label: 'Store' },
+      ] },
+      { id: 'extensions', tab: 'extensions', label: 'Installed extensions', untitled: true, items: [
+        { key: 'installedExtensions', kind: 'text', control: 'panel', panel: 'extensions', label: 'Extension permissions',
+          keywords: ['extensions', 'background', 'permissions', 'plugins', 'Spotlight actions', 'permission', 'buttons'] },
+      ] },
+    ],
   },
   {
     id: 'spotlight', group: 'shell', icon: 'material/radio-button-checked-symbolic.svg', label: 'Spotlight',
@@ -1137,6 +1144,8 @@ export const pages = [
       ] },
       { id: 'experimental', label: 'Experimental',
         help: 'Unfinished features that reach outside Pentad. Turn one off if something misbehaves.', items: [
+        { key: 'launchProfiles', kind: 'text', control: 'panel', panel: 'launch-profiles', label: 'Launch profiles in Spotlight',
+          keywords: ['isolated', 'sandbox', 'vpn', 'proxy', 'wireguard', 'tailscale', 'vm', 'virtual machine', 'launch profiles'] },
         toggle('dragMotion', 'interface', 'dragMotion', 'Drag motion in every app', false, {
           keywords: ['drag', 'drop', 'tilt', 'lean', 'icon', 'plugin', 'hyprland', 'hyprpm', 'experimental', 'animation'],
           help: 'A Hyprland plugin that leans the dragged icon and lets it trail the pointer, in every app. '

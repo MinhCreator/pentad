@@ -1,0 +1,17 @@
+{
+  "kind": "extension",
+  "apiVersion": 1,
+  "id": "example.hello",
+  "name": "Hello extension",
+  "version": "1.0.0",
+  "contributes": {
+    "apiVersion": 1,
+    "worker": "worker.py",
+    "hooks": {
+      "spotlight.result": [
+        {"id": "hello", "title": "Say hello", "icon": "info", "kinds": ["app", "file"], "fields": []}
+      ]
+    },
+    "background": {"title": "Run a silent heartbeat", "intervalSeconds": 300}
+  }
+}

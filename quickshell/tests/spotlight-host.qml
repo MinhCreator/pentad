@@ -1,8 +1,10 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Quickshell
 import qs.theme
 import "../shell" as Shell
+import "../services" as Services
 import "../logic/i18n.mjs" as I18nLogic
 
 ShellRoot {
@@ -19,7 +21,7 @@ ShellRoot {
         { id: 'app-discord.desktop', category: 'app', title: 'Discord', subtitle: 'Voice and text chat', icon: 'discord' },
         { id: 'app-steam.desktop', category: 'app', title: 'Steam', subtitle: 'Game platform', icon: 'steam' },
         { id: 'app-org.kde.dolphin.desktop', category: 'app', title: 'Dolphin', subtitle: 'File manager', icon: 'org.kde.dolphin' }
-    ]
+    ].map(app => Object.assign({}, app, { actions: [{ id: 'launch-app', data: { desktopId: app.id.slice(4) } }] }))
     property QtObject spotlight: QtObject {
         id: fixtureSpotlight
         property bool visible: true
@@ -41,6 +43,7 @@ ShellRoot {
         property bool clipboardPastes: true
         readonly property var actions: [
             { id: 'primary', label: primaryLabel(selectedResult), shortcut: 'Enter' },
+            ...contributions.rowsFor(selectedResult),
             ...(selectedResult?.category === 'app' ? [{ id: 'pin', label: 'Unpin', shortcut: 'Ctrl+Shift+P' }] : []),
             ...(selectedResult?.category === 'clipboard' ? [{ id: 'copy', label: 'Copy', shortcut: 'Ctrl+C' },
                 { id: 'delete', label: 'Delete', shortcut: 'Ctrl+Delete' }] : []),
@@ -54,6 +57,29 @@ ShellRoot {
             ...(selectedResult.category === 'file' ? [{ id: 'reveal', label: 'Show in folder', keys: '⇧↵' }] : []),
             { id: 'more', label: 'More actions', keys: 'Tab' }
         ]
+        property bool launchProfilesEnabled: false
+        property bool launchProfilesLoading: false
+        readonly property var launchLinks: ({routes: {revision: 'fixture'}})
+        readonly property bool choosingWindowsFor: false
+        readonly property var session: ({token: () => ({session: 1, revision: 1}), current: () => true})
+        readonly property Services.SpotlightContributions contributions: Services.SpotlightContributions {
+            host: fixtureSpotlight; services: root.services
+        }
+        function chooseMenuAction(row) { if (row?.stamp) return contributions.choose(row); if (row) runAction(row.id); }
+        function armMenuAction(row) { return row?.stamp ? {contribution: contributions.arm(row, selectedIndex, false)} : row; }
+        function invokeMenuAction(row) { if (row?.contribution) return contributions.invoke(row.contribution); if (row) runAction(row.id); }
+        property int profileLaunches: 0
+        property string launchedProfile: ''
+        readonly property var launchRows: [
+            {id:'private', name:'Private network',label:'WireGuard VPN',detail:'WireGuard route unavailable.',ready:false},
+            {id:'offline', name:'Offline workspace',label:'Offline sandbox',detail:'',ready:true}
+        ]
+        function showLaunchProfiles() { if (launchProfilesEnabled && selectedResult?.category === 'app') { page='launch-profiles'; actionIndex=0; } }
+        function chooseLaunchProfile(id) {
+            if (!launchRows.some(row => row.id === id && row.ready)) return;
+            profileLaunches++; launchedProfile=id; page='results';
+        }
+        function launchProfileSettings() { page='results'; }
         function group(result) {
             if (!result) return '';
             if (!query.trim() && result.category === 'app') {
@@ -73,7 +99,8 @@ ShellRoot {
         function appWindowsFor(result) { return []; }
         function switchToWindow(result, address) { return false; }
         function move(delta) {
-            if (page === 'actions') actionIndex = Math.max(0, Math.min(actions.length - 1, actionIndex + delta));
+            if (page === 'launch-profiles') actionIndex = Math.max(0, Math.min(launchRows.length, actionIndex + delta));
+            else if (page === 'actions') actionIndex = Math.max(0, Math.min(actions.length - 1, actionIndex + delta));
             else selectedIndex = Math.max(0, Math.min(results.length - 1, selectedIndex + delta));
         }
         function pin() {}
@@ -82,6 +109,8 @@ ShellRoot {
     }
     property QtObject services: QtObject {
         property var spotlight: root.spotlight
+        property var plugins: null
+
         property var shelf: QtObject {
             signal commandFinished(string id, var reply)
             readonly property var files: ({
@@ -130,6 +159,9 @@ ShellRoot {
             if (root.phase === 0) {
                 if (capsule) capsule.parent.parent = backdrop;
                 root.check('capsule-and-card-exist', !!capsule && !!card);
+                root.check('spotlight-surfaces-draw-one-borderless-silhouette', [capsule, card].every(surface =>
+                    surface && surface.fill.a === 1 && surface.edge.a === 0 && surface.castsShadow && surface.singlePassShadow
+                    && !surface.contains(Qt.point(0, 0)) && surface.contains(Qt.point(surface.width / 2, surface.height / 2))));
                 const homeView = root.find(host.contentItem, 'spotlight-home');
                 root.check('home-shows-tiles-and-chips', !!homeView && homeView.visible && !!root.find(host.contentItem, 'spotlight-tile-5')
                     && !!root.find(host.contentItem, 'spotlight-chip-='));
@@ -204,6 +236,8 @@ ShellRoot {
             } else if (root.phase === 3) {
                 const menu = root.find(host.contentItem, 'spotlight-menu');
                 root.check('actions-open-as-a-menu-over-the-list', !!menu && menu.visible && menu.width < 300, String(menu?.width));
+                root.check('actions-menu-draws-one-borderless-silhouette', !!menu && menu.fill.a === 1 && menu.edge.a === 0
+                    && menu.castsShadow && menu.singlePassShadow);
                 root.spotlight.page = 'results';
                 root.spotlight.query = 'cb ';
                 const clip = (id, title, kind, extra) => Object.assign({ id: 'clip-' + id, category: 'clipboard', title: title,
@@ -318,6 +352,38 @@ ShellRoot {
                 root.check('guided-backspace-clears-last-filter', fixtureSpotlight.query === '' && host.guideTokens.length === 0);
                 fixtureSpotlight.query = 'kind:pdf';
                 root.check('expert-syntax-still-visible', host.search.text === 'kind:pdf');
+                fixtureSpotlight.query = 'Firefox';
+                fixtureSpotlight.results = [root.apps[0]];
+                fixtureSpotlight.selectedIndex = 0;
+                root.phase=14; step.restart();
+            } else if (root.phase === 14) {
+                const button = root.find(host.contentItem, 'spotlight-contribution-launch-profiles-0');
+                root.check('launch-profile-action-hidden-until-opt-in', !button || !button.visible);
+                fixtureSpotlight.launchProfilesEnabled=true;
+                root.phase=15; step.restart();
+            } else if (root.phase === 15) {
+                const button = root.find(host.contentItem, 'spotlight-contribution-launch-profiles-0');
+                root.check('launch-profile-action-discoverable', !!button && button.visible);
+                host.search.forceActiveFocus();
+                root.keys.keyClick(Qt.Key_Return, Qt.ControlModifier | Qt.ShiftModifier, 0);
+                root.check('launch-profile-shortcut-opens-menu', fixtureSpotlight.page === 'launch-profiles');
+                root.phase=16; step.restart();
+            } else if (root.phase === 16) {
+                const menu = root.find(host.contentItem, 'spotlight-launch-menu');
+                const disabled = root.find(host.contentItem, 'spotlight-launch-profile-private');
+                root.check('launch-profile-menu-visible-with-disabled-reason', !!menu?.visible && !disabled?.enabled);
+                fixtureSpotlight.launchProfilesLoading = true;
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('loading-profile-picker-does-not-dispatch', fixtureSpotlight.profileLaunches === 0 && fixtureSpotlight.page === 'launch-profiles');
+                fixtureSpotlight.launchProfilesLoading = false;
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('unavailable-profile-cannot-dispatch', fixtureSpotlight.profileLaunches === 0);
+                root.keys.keyClick(Qt.Key_Down, Qt.NoModifier, 0);
+                root.keys.keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+                root.check('keyboard-dispatches-chosen-profile-only', fixtureSpotlight.profileLaunches === 1 && fixtureSpotlight.launchedProfile === 'offline');
+                root.keys.keyClick(Qt.Key_Return, Qt.ControlModifier | Qt.ShiftModifier, 0);
+                root.keys.keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
+                root.check('launch-profile-escape-returns-to-results', fixtureSpotlight.page === 'results' && fixtureSpotlight.profileLaunches === 1);
                 root.finish();
             } else {
                 const heading = root.find(host.contentItem, 'spotlight-tile-heading');

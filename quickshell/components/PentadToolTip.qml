@@ -31,6 +31,7 @@ Item {
     property int direction: 1
     property int transitionDirection: 1
     property real progress: 1
+    property bool ownerSuppressed: false
     readonly property bool captureSuppressed: !!barFace && !!barFace.services?.screenshot?.active
     // An open popover owns the bar: no tooltip of that bar shows over it, not even one held by reveal().
     readonly property bool popoverSuppressed: {
@@ -40,8 +41,12 @@ Item {
             return !!entry.child && entry.child.ownerWindow === window;
         });
     }
-    onPopoverSuppressedChanged: if (popoverSuppressed) hold.stop()
-    readonly property bool requested: !captureSuppressed && !popoverSuppressed && !!parent && ((visible && ready) || hold.running)
+    readonly property bool suppressed: ownerSuppressed || captureSuppressed || popoverSuppressed
+    onSuppressedChanged: if (suppressed) {
+        hold.stop();
+        if (!sharedRenderer) ready = false;
+    }
+    readonly property bool requested: !suppressed && !!parent && ((visible && ready) || hold.running)
     property real exposure: requested ? 1 : 0
     Behavior on exposure {
         NumberAnimation {
@@ -151,16 +156,12 @@ Item {
     onDetailChanged: Qt.callLater(updateContent)
     Component.onCompleted: updateContent()
     onVisibleChanged: {
-        if (!visible) ready = false;
-        else if (sharedTooltip && sharedTooltip.exposure > 0) {
-            ready = true;
-            sharedTooltip.claim(root);
-        }
+        if (!visible && !sharedRenderer) ready = false;
     }
     Component.onDestruction: if (sharedTooltip) sharedTooltip.forget(root)
     Timer {
         interval: root.delay
-        running: root.visible && !root.sharedRenderer
+        running: root.visible && !root.sharedRenderer && !root.suppressed
         onTriggered: root.ready = true
     }
     Timer { id: hold; interval: 1800 }
@@ -178,7 +179,7 @@ Item {
         id: bubble
         grabFocus: false
         readonly property alias captureItem: bubbleContent
-        visible: !root.captureSuppressed && !root.sharedTooltip && (root.requested || root.exposure > 0)
+        visible: !root.suppressed && !root.sharedTooltip && (root.requested || root.exposure > 0)
         color: "transparent"
         mask: Region {}
         readonly property var sourceScreen: root.bar && root.bar.QsWindow.window && root.bar.QsWindow.window.screen
