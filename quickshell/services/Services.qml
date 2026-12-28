@@ -190,6 +190,7 @@ QtObject {
     readonly property WindowMode windowMode: WindowMode {
         compositor: container.compositor
         config: container.config
+        settingsTitle: container.text("Pentad Settings")
         preview: container.preview
         safeMode: container.safeMode
     }

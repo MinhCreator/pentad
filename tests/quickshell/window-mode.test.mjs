@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MODE, MODES, RULE_NAME, floatCommand, normalizeMode, ruleCommand, settingsGeometry, settingsPlacement, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
+import { DEFAULT_MODE, MODES, RULE_NAME, SETTINGS_RULE_NAME, floatCommand, normalizeMode, ruleCommand, settingsGeometry, settingsPlacement, settingsRuleCommand, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
 
 test('window mode is tile or float, tile by default', () => {
   assert.deepEqual(MODES, ['tile', 'float']);
@@ -68,4 +68,22 @@ test('settings start large and centered in logical output coordinates with no si
   assert.ok(lua.every(step => step.includes('window = "address:0x123"')));
   assert.match(lua[1], /resize.*x = 2304, y = 1296, relative = false/);
   assert.match(lua[2], /window.center/);
+});
+
+test('settings float from their first frame through one exact rule', () => {
+  assert.deepEqual(settingsRuleCommand('org.quickshell', 'Pentad Settings', false),
+    ['hyprctl', 'keyword', 'windowrule', 'match:class ^(org.quickshell)$, match:title ^(Pentad Settings)$, float on']);
+  const lua = settingsRuleCommand('org.quickshell', 'Налаштування Pentad', true);
+  assert.equal(lua[0], 'hyprctl');
+  assert.equal(lua[1], 'eval');
+  assert.ok(lua[2].includes('name = "' + SETTINGS_RULE_NAME + '"'));
+  assert.ok(lua[2].includes('title = "^(Налаштування Pentad)$"'));
+  assert.ok(lua[2].endsWith('float = true })'));
+  // Separators, comments, quotes and regex characters in a translated title cannot break the rule.
+  const odd = settingsRuleCommand('pentad', 'A, "b" # (c)\n=d', false)[3];
+  assert.equal(odd, 'match:class ^(pentad)$, match:title ^(A. .b. . .c...d)$, float on');
+  assert.equal(odd.split(',').length, 3);
+  assert.deepEqual(settingsRuleCommand('', 'Pentad Settings', false), []);
+  assert.deepEqual(settingsRuleCommand('pentad', '', true), []);
+  assert.deepEqual(settingsRuleCommand('pentad', 'x'.repeat(201), false), []);
 });
