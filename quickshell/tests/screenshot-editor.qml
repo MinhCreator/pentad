@@ -305,12 +305,17 @@ ShellRoot {
                     root.check('successful-copy-shows-confirmation-and-unloads-progress',
                         copy.confirmed && progress.phase === 'success' && sameGeometry() && sameSlot()
                         && copy.enabled && copy.feedbackDescription === 'Copied');
+                    root.check('copy-confirmation-uses-theme-accent',
+                        Qt.colorEqual(progress.ink, Theme.tokens.accent)
+                        && Qt.colorEqual(progress.wash, Qt.alpha(Theme.tokens.accent, 0.12))
+                        && Qt.colorEqual(copy.stateAccent, Theme.tokens.accent));
                     root.screenshot.busy = true;
                     root.check('other-screenshot-work-does-not-show-copy-progress', !copy.pending && !progress.active);
                     root.screenshot.busy = false;
                     copy.clicked();
                     root.screenshot.finishExport(false);
                     root.check('failed-copy-shows-error-and-can-retry', copy.error && !copy.confirmed && copy.enabled && progress.phase === 'error' && sameGeometry() && sameSlot());
+                    root.check('failed-copy-keeps-error-color', Qt.colorEqual(progress.ink, Theme.tokens.error));
                     copy.clicked();
                     root.check('retry-clears-old-error', copy.pending && !copy.error);
                     root.screenshot.finishExport(true);

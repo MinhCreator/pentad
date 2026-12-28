@@ -10,7 +10,7 @@ PentadButton {
     // The tip clears the toolbar edge: the toolbar padding plus a 6 px gap.
     property bool tipBeside: false
     property real tipOffset: 12
-    readonly property color stateAccent: error ? Theme.tokens.error : confirmed ? Theme.tokens.success : Theme.tokens.accent
+    readonly property color stateAccent: error ? Theme.tokens.error : Theme.tokens.accent
     pendingInk: stateAccent
     property color foreground: confirmed || error || checked || emphasized ? stateAccent : visualFocus ? Theme.tokens.text : hovered || down ? Theme.tokens.textStrong : Theme.tokens.textMuted
     readonly property color restStateFill: visualFocus ? Qt.tint(Theme.tokens.surfaceOverlay, Qt.alpha(stateAccent, 0.24)) : down ? Qt.tint(Theme.tokens.surfaceOverlay, Qt.alpha(stateAccent, 0.18)) : checked || emphasized || confirmed || error ? Qt.tint(Theme.tokens.surfaceRaised, Qt.alpha(stateAccent, hovered ? 0.18 : 0.10)) : hovered ? Theme.tokens.surfaceOverlay : 'transparent'
@@ -40,6 +40,7 @@ PentadButton {
                     objectName: 'screenshot-action-progress'
                     anchors.fill: parent
                     phase: control.actionPhase
+                    tone: control.stateAccent
                     measuredProgress: control.pendingProgress
                     rasterScale: control.iconRasterScale
                 }

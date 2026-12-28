@@ -10,7 +10,7 @@ Loader {
     property string phase: "idle"
     property real measuredProgress: -1
     property real rasterScale: 1
-    readonly property color tone: Theme.tokens[Feedback.inkRole(phase)]
+    property color tone: Theme.tokens[Feedback.inkRole(phase)]
     property color ink: tone
     readonly property color wash: Qt.alpha(tone, 0.12)
     property Component ring: Component {
