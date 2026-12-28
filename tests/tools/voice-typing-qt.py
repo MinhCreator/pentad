@@ -52,11 +52,40 @@ def shot(name):
 
 # No action triggered merely by opening the page.
 assert root.property('actions') == 0
+# Simulate the original real screenshot: checked, no helper/terminal and no package.
+root.setProperty('installOptions', {'voxtype': {'method': '', 'reason': 'no-aur-helper'},
+                                    'handy': {'method': '', 'reason': 'no-aur-helper'}})
+QTest.qWait(150)
+for name in ['voxtype', 'handy']:
+    button = find('voice-install-' + name)
+    assert button.isVisible() and not button.isEnabled(), name
+    reason = find('voice-install-reason-' + name)
+    assert reason.isVisible() and 'AUR helper' in reason.property('text')
+    point = button.mapToScene(QPointF(button.width()/2, button.height()/2)).toPoint()
+    if 0 < point.x() < width and 0 < point.y() < height:
+        QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, point)
+assert root.property('actions') == 0
+shot('unsupported')
+# Local repository support independent of AUR helper or installed terminal.
+root.setProperty('installOptions', {'voxtype': {'method': 'repo', 'package': 'voxtype'},
+                                    'handy': {'method': 'aur', 'package': 'handy-bin'}})
+QTest.qWait(150)
+assert find('voice-install-voxtype').property('text') == 'Install'
+assert find('voice-install-handy').property('text') == 'Install in terminal'
 shot('uninstalled')
 click('voice-install-voxtype')
 assert root.property('lastAction') == 'voxtype:install'
+assert find('voice-install-voxtype').property('pending')
+assert not find('voice-install-voxtype').isEnabled() and not find('voice-install-handy').isEnabled()
+shot('pending')
+root.setProperty('installBusy', False)
+root.setProperty('installFailure', 'install-not-detected')
+QTest.qWait(150)
+assert find('voice-install-voxtype').isEnabled()
+root.setProperty('installFailure', '')
 root.setProperty('configured', True)
 QTest.qWait(200)
+assert not find('voice-install-voxtype').isVisible()
 assert find('voice-start-voxtype').isVisible()
 click('voice-start-voxtype')
 assert root.property('lastAction') == 'voxtype:start-service'

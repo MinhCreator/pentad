@@ -10,21 +10,25 @@ Rectangle {
     property int refreshes: 0
     property string lastAction: ""
     property bool configured: false
+    property var installOptions: ({voxtype: {method: "repo", package: "voxtype"}, handy: {method: "", reason: "no-aur-helper"}})
+    property bool installBusy: false
+    property string installFailure: ""
     readonly property var installed: configured ? ["voxtype", "handy"] : []
     property string voxtypeState: "daemon-stopped"
     QtObject {
         id: voice
         readonly property bool enabled: true
-        readonly property bool canChoose: phase === "idle"
+        readonly property bool canChoose: phase === "idle" && !actionPending
         property bool checking: false
-        property bool actionPending: false
+        readonly property bool actionPending: root.installBusy
+        readonly property string installingApp: root.installBusy ? "voxtype" : ""
         property string preferred: "auto"
         property string phase: "idle"
         property string notice: ""
-        property string failure: ""
+        readonly property string failure: root.installFailure
         property var owner: null
         readonly property var status: ({ ok: true, desktop: "hyprland", installed: root.installed,
-            canTerminal: true, canInstall: true,
+            canTerminal: false, install: root.installOptions,
             providers: { voxtype: { state: root.voxtypeState, service: true, configure: true,
                                    bindingSource: "compositor" },
                          handy: { state: "available", binding:"Ctrl+Alt+Space" } } })
@@ -33,7 +37,7 @@ Rectangle {
         signal completed(var target, string text, bool failed)
         function refresh() { ++root.refreshes; }
         function choose(value) { preferred = value; }
-        function setup(app, action) { ++root.actions; root.lastAction = app + ":" + action; notice = "opened"; }
+        function setup(app, action) { ++root.actions; root.lastAction = app + ":" + action; notice = "opened"; if (action === "install") root.installBusy = true; }
         function start(target, testProvider) { if (testProvider === "voxtype") { owner = target; phase = "recording"; } }
         function stop(target) { if (target === owner) { owner = null; phase = "idle"; completed(target, "An example draft.", false); } }
         function cancel(target) { if (target === owner) { owner = null; phase = "idle"; } }

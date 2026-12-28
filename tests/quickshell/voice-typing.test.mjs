@@ -43,3 +43,22 @@ test('automatic provider chooses only available apps; explicit unavailable and o
   status.ok = false;
   assert.equal(activeProvider(status, 'auto'), '');
 });
+
+
+test('native repository routes and AUR routes are per provider, never inferred from global flags', () => {
+  const status = { ok: true, desktop: 'niri', installed: [], canInstall: false, canTerminal: false,
+    install: { voxtype: { method: 'repo', package: 'voxtype' }, handy: { method: '', reason: 'no-aur-helper' } } };
+  const [vox, handy] = choices(status);
+  assert.equal(vox.id, 'voxtype');
+  assert.equal(vox.canInstall, true);
+  assert.equal(vox.installMethod, 'repo');
+  assert.equal(handy.canInstall, false);
+  assert.equal(handy.installReason, 'no-aur-helper');
+  status.install.handy = {method: 'aur', package: 'handy-bin'};
+  assert.equal(choices(status).find(app => app.id === 'handy').canInstall, true);
+  status.install.handy.package = '--malicious';
+  assert.equal(choices(status).find(app => app.id === 'handy').canInstall, false);
+  status.installed.push('voxtype');
+  assert.equal(choices(status).find(app => app.id === 'voxtype').canInstall, false);
+  assert.ok(choices({ok: true, canInstall: true}).every(app => !app.canInstall));
+});

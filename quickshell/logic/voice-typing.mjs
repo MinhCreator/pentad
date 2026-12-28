@@ -13,9 +13,15 @@ export function choices(status, preferred) {
   return apps.map(app => {
     const details = status?.providers?.[app.id];
     const state = !installed.includes(app.id) ? 'missing' : details?.state || 'unknown';
+    const option = status?.ok === true && status.install?.[app.id];
+    const method = ['repo', 'terminal', 'aur'].includes(option?.method) ? option.method : '';
+    const packageName = typeof option?.package === 'string' && /^[a-z0-9][a-z0-9._+-]{0,127}$/.test(option.package) ? option.package : '';
+    const canInstall = state === 'missing' && !!method && !!packageName;
     return Object.assign({}, app, {
       installed: installed.includes(app.id), recommended: app.id === recommended, state,
       service: details?.service === true, configure: app.id === 'handy' || details?.configure === true,
+      installMethod: canInstall ? method : '', installPackage: canInstall ? packageName : '',
+      installReason: typeof option?.reason === 'string' ? option.reason : '', canInstall,
       available: state === 'available', binding: details?.binding || '', bindingSource: details?.bindingSource || '',
     });
   }).sort((a, b) => Number(b.installed) - Number(a.installed)

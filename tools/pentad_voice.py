@@ -16,7 +16,11 @@ except ImportError:  # Python < 3.11 may still run the shell; shortcut discovery
     tomllib = None
 
 
+INSTALL_TIMEOUT = 900
+TERMINAL_START_TIMEOUT = 8
 APPS = {'handy': 'handy-bin', 'voxtype': 'voxtype-bin'}
+UPSTREAMS = {'handy': ('github.com/cjpais/handy', 'handy.computer'),
+             'voxtype': ('github.com/peteonrails/voxtype', 'voxtype.io')}
 TERMINALS = (('xdg-terminal-exec', []), ('kitty', ['--']), ('foot', []),
              ('alacritty', ['-e']), ('ghostty', ['-e']), ('wezterm', ['start', '--']),
              ('konsole', ['-e']), ('gnome-terminal', ['--']), ('kgx', ['--']), ('xterm', ['-e']))
@@ -124,11 +128,146 @@ def voice_status(app):
     return dict(state=code, service=service, configure=supports_setup, **shortcut(app))
 
 
+def repo_package(provider):
+    """Use only configured, locally known repositories; do not sync package DBs on a status read."""
+    pacman = shutil.which('pacman')
+    if not pacman:
+        return ''
+    for package in (provider, APPS[provider]):
+        try:
+            done = subprocess.run([pacman, '-Si', '--', package], stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=2,
+                                  env=dict(os.environ, LC_ALL='C'))
+        except (OSError, subprocess.SubprocessError):
+            continue
+        # A dependency/provider match is not proof the exact package is offered.
+        fields = dict((parts[0].strip(), parts[1].strip()) for line in done.stdout.splitlines()
+                      if len(parts := line.split(':', 1)) == 2 and parts[0].strip() in ('Name', 'URL'))
+        url = fields.get('URL', '').lower().removeprefix('https://').removeprefix('http://').rstrip('/').removesuffix('.git')
+        # Same-name packages can be unrelated; verify the declared upstream too.
+        if done.returncode == 0 and fields.get('Name') == package and url in UPSTREAMS[provider]:
+            return package
+    return ''
+
+
+def install_option(provider):
+    """Per-provider, read-only capability. The AUR branch reports a known package
+    target, not a claim that an online helper already downloaded it."""
+    if shutil.which(provider):
+        return dict(method='', reason='installed')
+    if not shutil.which('pacman'):
+        return dict(method='', reason='unsupported-system')
+    package = repo_package(provider)
+    if package:
+        if shutil.which('pkexec'):
+            return dict(method='repo', package=package)
+        if terminal() and (shutil.which('sudo') or os.geteuid() == 0):
+            return dict(method='terminal', package=package)
+        return dict(method='', reason='no-package-auth')
+    if not aur():
+        return dict(method='', reason='no-aur-helper')
+    if not terminal():
+        return dict(method='', reason='no-terminal')
+    return dict(method='aur', package=APPS[provider])
+
+
 def available():
     installed = [app for app in APPS if shutil.which(app)]
+    options = {app: install_option(app) for app in APPS}
     return dict(ok=True, desktop=os.environ.get('XDG_CURRENT_DESKTOP', ''),
                 installed=installed, providers={app: voice_status(app) for app in installed},
-                canInstall=bool(aur() and terminal()), canTerminal=bool(terminal()))
+                install=options, canInstall=any(opt['method'] for opt in options.values()),
+                canTerminal=bool(terminal()))
+
+
+# Fixed wrapper; every executable, package and private receipt directory is a
+# separate argument. The receipt comes from the actual terminal child (not its
+# launcher, which may detach) and is written before the optional close prompt.
+TERMINAL_INSTALL = r'''receipt="$1"; package="$2"; shift 2
+finish() { printf '%s\n' "$1" > "$receipt/result"; }
+trap 'finish "$?"' EXIT
+trap 'exit 130' HUP INT TERM
+printf 'started\n' > "$receipt/started" || exit 1
+printf 'Install %s and update the Arch system? [y/N] ' "$package"
+read -r answer || exit 130
+case "$answer" in y|Y|yes|YES) : ;; *) exit 130 ;; esac
+"$@"
+status=$?
+finish "$status"
+trap - EXIT
+printf '\nPress Enter to close this window. '
+read -r _
+exit "$status"
+'''
+
+
+def install_in_terminal(provider, option):
+    term = terminal()
+    if not term:
+        return dict(ok=False, reason='no-terminal')
+    package = option['package']
+    if option['method'] == 'aur':
+        helper = aur()
+        if not helper:
+            return dict(ok=False, reason='no-aur-helper')
+        inner = [helper]
+    else:
+        pacman = shutil.which('pacman')
+        sudo = shutil.which('sudo') if os.geteuid() else None
+        if not pacman or (os.geteuid() and not sudo):
+            return dict(ok=False, reason='no-package-auth')
+        inner = [*([sudo] if sudo else []), pacman]
+    # Explicit AUR qualification prevents a helper from silently preferring an
+    # unrelated same-name repository package or virtual provider.
+    target = 'aur/' + package if option['method'] == 'aur' else package
+    inner += ['-Syu', '--needed', '--confirm', '--', target]
+    with tempfile.TemporaryDirectory(prefix='pentad-voice-install-') as name:
+        directory = Path(name)
+        proc = subprocess.Popen([*term, 'bash', '-c', TERMINAL_INSTALL,
+                                 'pentad-voice-install', name, package, *inner],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+        start_deadline = time.monotonic() + TERMINAL_START_TIMEOUT
+        deadline = time.monotonic() + INSTALL_TIMEOUT
+        while time.monotonic() < deadline:
+            result = directory / 'result'
+            if result.is_file():
+                try:
+                    code = result.read_text().strip()
+                    if code == '130':
+                        return dict(ok=False, reason='cancelled')
+                    if code.isdigit():
+                        if code != '0':
+                            return dict(ok=False, reason='install-failed')
+                        return verify_install(provider)
+                except OSError:
+                    pass
+            if not (directory / 'started').is_file() and time.monotonic() >= start_deadline:
+                return dict(ok=False, reason='no-terminal')
+            # Reap a launcher that has detached; it is not the package transaction.
+            proc.poll()
+            time.sleep(.15)
+    return dict(ok=False, reason='install-timeout')
+
+
+def verify_install(provider):
+    # Successful package-manager exit is not enough: this integration requires
+    # the actual runnable provider binary (not an unrelated desktop entry).
+    return dict(ok=True, installed=True) if shutil.which(provider) else dict(ok=False, reason='install-not-detected')
+
+
+def install_provider(provider):
+    option = install_option(provider)  # Recompute; discovery/UI is not trusted authorization.
+    if not option['method']:
+        return dict(ok=False, reason=option['reason'])
+    if option['method'] == 'repo':
+        from pentad_widgets import install_packages, WidgetError
+        try:
+            reply = install_packages({'packages': [option['package']]})
+        except WidgetError as error:
+            return dict(ok=False, reason=error.reason)
+        return verify_install(provider) if reply.get('ok') else dict(ok=False, reason='install-failed')
+    return install_in_terminal(provider, option)
 
 
 def action(request):
@@ -139,12 +278,8 @@ def action(request):
     binary = shutil.which(provider)
     term = terminal()
     argv = None
-    if operation == 'install' and not binary and term and aur():
-        # AUR helper performs the transaction in the user's terminal with its normal review/prompts.
-        # The full Arch transaction is disclosed and separately confirmed, even if an AUR
-        # helper was configured to skip its own confirmation prompts.
-        prompt = 'printf "Install %s and update the Arch system? [y/N] " "$2"; read -r answer; case "$answer" in y|Y|yes|YES) exec "$1" -Syu --confirm "$2";; esac'
-        argv = [*term, 'bash', '-c', prompt, 'pentad-voice-install', aur(), APPS[provider]]
+    if operation == 'install' and not binary:
+        return install_provider(provider)
     elif operation == 'configure' and binary:
         if provider == 'handy':
             argv = [binary]
