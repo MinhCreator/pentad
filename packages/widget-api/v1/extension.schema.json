@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pentad.dev/widget-api/v1/extension.schema.json",
+  "title": "Pentad headless extension v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "id", "name", "version", "apiVersion", "contributes"],
+  "properties": {
+    "$schema": {"type":"string"},
+    "kind": {"const":"extension"},
+    "id": {"type":"string","maxLength":100,"pattern":"^(?!pentad(?:\\.|$)|constructor$)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$"},
+    "name": {"$ref":"manifest.schema.json#/definitions/extensionLabel"},
+    "version": {"$ref":"manifest.schema.json#/properties/version"},
+    "apiVersion": {"const":1},
+    "contributes": {"$ref":"manifest.schema.json#/definitions/contributes"}
+  }
+}

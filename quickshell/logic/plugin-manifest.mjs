@@ -1,3 +1,4 @@
+import { headlessErrors, contributionErrors } from './extension-hooks.mjs';
 import { cardSizes, cellSlots, pentadErrors, pentadSlotErrors, isReservedKey, validatePlacementSettings, zonesForSlots } from './pentads.mjs';
 import { capabilityErrors, manifestCapabilityErrors } from './capabilities.mjs';
 import { requiresErrors } from './widget-requires.mjs';
@@ -115,6 +116,16 @@ function fieldErrors(field, path, errors) {
 export function validateManifest(manifest, { slot, requirePentads = false } = {}) {
   const errors = [];
   if (!object(manifest)) return { ok: false, errors: ['manifest must be an object'] };
+  if (manifest.kind === 'extension') {
+    errors.push(...headlessErrors(manifest));
+    if (typeof manifest.version !== 'string' || !semver.test(manifest.version)) errors.push('manifest.version must be semantic versioning');
+    if (slot !== undefined) errors.push('Headless extensions cannot be placed');
+    return errors.length ? {ok:false, errors} : {ok:true, manifest};
+  }
+  if (own(manifest,'contributes')) {
+    if (own(manifest,'kind') && manifest.kind !== 'widget') errors.push('Unsupported package kind');
+    errors.push(...contributionErrors(manifest));
+  }
   for (const key of ['id', 'name', 'version', 'apiVersion', 'entry']) if (!own(manifest, key)) errors.push(`manifest.${key} is required`);
   if (typeof manifest.id !== 'string' || !idPattern.test(manifest.id) || manifest.id.includes('..')) errors.push('manifest.id is invalid');
   if (typeof manifest.name !== 'string' || !manifest.name.trim()) errors.push('manifest.name must be a non-empty string');

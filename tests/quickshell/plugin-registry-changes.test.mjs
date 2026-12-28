@@ -16,13 +16,14 @@ function registry() {
   const context = vm.createContext({
     console: { warn: message => warnings.push(message) },
     safeMode: false, builtinEntries: [], controllers: {}, services: {}, sourceRevision: 0, sources: [], catalog: {}, errors: {}, revision: 0, widgetCatalogs: {}, Catalogs,
+    contributionFolders: {}, extensions: { refresh: () => events.push("extension-refresh") },
     Rules: { validateManifest: () => ({ ok: true }) },
     changeNotice: { restart: () => events.push('restart') },
     changed: () => events.push('changed'),
     pluginLoadFailed: (id, message) => events.push({ id, message }),
   });
   context.registry = context;
-  const extra = [...source.matchAll(/^    function (?:entryFor|reconcile|refreshSources|removeSource)\([^\n]*\) \{.*?^    \}/gms)].map(match => match[0]);
+  const extra = [...source.matchAll(/^    function (?:entryFor|reconcile|refreshSources|removeSource|trackContribution|forgetFolder)\([^\n]*\) \{.*?^    \}/gms)].map(match => match[0]);
   vm.runInContext(extra.join('\n'), context, { timeout: 1000 });
   vm.runInContext(registerManifest, context, { timeout: 1000 });
   vm.runInContext(loadText, context, { timeout: 1000 });
@@ -215,4 +216,23 @@ test('controller reconciliation retires replaced owners once and retries failed 
   context.reconcile([]);
   context.reconcile([]);
   assert.deepEqual(destroyed, [first, next, recovered]);
+});
+
+test('headless contributors share folder lifecycle but never enter the placement catalog', () => {
+  const { context } = registry();
+  const id = 'example.helper', url = 'file:///plugins/example.helper/';
+  const pkg = {id,kind:'extension',contributes:{apiVersion:1}};
+  assert.equal(context.registerManifest(pkg,url,false).ok,true);
+  assert.equal(context.contributionFolders[url],id);
+  assert.equal(context.entryFor(id,'center'),null);
+  assert.equal(context.registerManifest(pkg,'file:///plugins/wrong/',false).ok,false);
+  context.forgetFolder(url);
+  assert.equal(context.contributionFolders[url],undefined);
+  assert.equal(context.registerManifest({...greeting,id,contributes:pkg.contributes},url,false).ok,true);
+  assert.ok(context.entryFor(id,'center'));
+  assert.equal(context.contributionFolders[url],id);
+  context.registerManifest({...greeting,id},url,false);
+  assert.equal(context.contributionFolders[url],undefined);
+  context.registerManifest(pkg,url,false);
+  assert.equal(context.entryFor(id,'center'),null,'switching to headless retires the widget entry');
 });

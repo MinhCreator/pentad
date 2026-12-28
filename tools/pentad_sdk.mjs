@@ -63,14 +63,19 @@ function widgetReport(files){
   const settings=validateSettings(m,{});if(!settings.ok)fail(settings.errors.join('; '));
   for(const entry of [m.entry,m.controller].filter(Boolean)){assertPath(entry);if(!files.has(entry))fail('Declared QML entry is missing');}
   const requiredLocal=[];
+  if(m.contributes){
+    const worker=m.contributes.worker;assertPath(worker);
+    if(!files.get(worker)?.data.length)fail('Declared extension worker is missing or empty');
+  }
   for(const item of m.spotlight?.sources||[]){const command=item.list[0];if(command.startsWith('./'))requiredLocal.push(command.slice(2));if(item.icon?.startsWith('./'))requiredLocal.push(item.icon.slice(2));}
   for(const file of requiredLocal){assertPath(file);if(!files.has(file))fail('Declared Spotlight helper or icon is missing');}
-  return {ok:true,kind:'widget',apiVersion:m.apiVersion,id:m.id,name:m.name,version:m.version,
+  return {ok:true,kind:m.kind==='extension'?'extension':'widget',apiVersion:m.apiVersion,id:m.id,name:m.name,version:m.version,
     entry:m.entry,controller:m.controller||null,allowedSlots:m.allowedSlots,pentads:m.pentads,cardSizes:m.cardSizes||[],
     settingsKeys:(m.settingsFields||[]).map(field=>field.key),capabilities:m.capabilities||[],credentials:Object.keys(m.credentials||{}),
     requires:m.requires||[],toolExecution:m.tool?.execution||null,spotlightSources:(m.spotlight?.sources||[]).map(s=>s.id),
+    contributions:m.contributes?{worker:m.contributes.worker,actions:m.contributes.hooks?.['spotlight.result']||[],background:m.contributes.background||null}:null,
     files:[...files.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,item])=>({name,bytes:item.data.length,sha256:digest(item.data)})),
-    review:'Metadata and file tree only. QML and helpers were NOT executed. Widgets are unsandboxed; install only trusted reviewed code.'};
+    review:m.kind==='extension'?'Metadata and file tree only. Worker was NOT executed. Actions and background require separate grants; trusted user code, not a sandbox.':'Metadata and file tree only. QML and helpers were NOT executed. Widgets are unsandboxed; install only trusted reviewed code.'};
 }
 function studioReport(bytes){const file=strictJson(bytes,studioLimit),result=parseStudioCard(file);if(!result.ok)fail(result.reason);return {ok:true,kind:'studio',apiVersion:file.manifest.apiVersion,id:file.manifest.id,name:file.manifest.name,version:file.manifest.version,formatVersion:file.version,design:file.design,permissions:[],sha256:digest(bytes),review:'Data only; no code or network. Install by explicit Studio card placement.'};}
 const round512=n=>Math.ceil(n/512)*512;
@@ -98,12 +103,13 @@ function inspect(input){const st=fs.lstatSync(input);if(st.isDirectory()&&!st.is
 function createFile(output,data){let fd;try{fd=fs.openSync(output,'wx',0o600);fs.writeFileSync(fd,data);fs.fsyncSync(fd);}catch(error){if(fd!==undefined){fs.closeSync(fd);fs.unlinkSync(output);fd=undefined;}throw error;}finally{if(fd!==undefined)fs.closeSync(fd);}}
 function init(kind,output,id,name){if(!cleanName(name))fail('Name must be 1–64 plain characters');
   if(kind==='studio'){const f=JSON.parse(JSON.stringify(starterCard));f.manifest.id=id;f.manifest.name=name;const checked=parseStudioCard(f);if(!checked.ok)fail(checked.reason);createFile(output,json(f));return {ok:true,kind,id,name,path:output};}
-  if(kind!=='widget'||typeof id!=='string'||id.length>100||!namePattern.test(id)||id==='pentad'||id.startsWith('pentad.'))fail('Use a non-reserved widget ID');
-  const source=path.join(packages,'widget-api/v1/examples/greeting');const manifest=strictJson(readRegular(path.join(source,'manifest.json'),MAX_MANIFEST));manifest.id=id;manifest.name=name;
+  if(!['widget','extension'].includes(kind)||typeof id!=='string'||id.length>100||!namePattern.test(id)||id==='pentad'||id.startsWith('pentad.'))fail('Use a non-reserved widget or extension ID');
+  const entry=kind==='extension'?'worker.py':'View.qml';
+  const source=path.join(packages,'widget-api/v1/examples',kind==='extension'?'extension':'greeting');const manifest=strictJson(readRegular(path.join(source,'manifest.json'),MAX_MANIFEST));manifest.id=id;manifest.name=name;
   if(!validateManifest(manifest,{requirePentads:true}).ok)fail('Bundled scaffold invalid');
-  fs.mkdirSync(output,{mode:0o700});const created=[];try{for(const [file,data] of [['manifest.json',json(manifest)],['View.qml',readRegular(path.join(source,'View.qml'),MAX_FILE)]]){const destination=path.join(output,file);createFile(destination,data);created.push(destination);}}catch(error){for(const file of created)fs.unlinkSync(file);try{fs.rmdirSync(output);}catch(_){}throw error;}return {ok:true,kind,id,name,path:output};
+  fs.mkdirSync(output,{mode:0o700});const created=[];try{for(const [file,data] of [['manifest.json',json(manifest)],[entry,readRegular(path.join(source,entry),MAX_FILE)]]){const destination=path.join(output,file);createFile(destination,data);created.push(destination);}}catch(error){for(const file of created)fs.unlinkSync(file);try{fs.rmdirSync(output);}catch(_){}throw error;}return {ok:true,kind,id,name,path:output};
 }
-const HELP=`Pentad SDK v1 — developer tools (no running shell required)\n\n  pentad sdk init widget DIR --id example.greeting --name Greeting\n  pentad sdk init studio FILE --id studio.first-card --name 'First card'\n  pentad sdk validate PATH\n  pentad sdk pack PATH OUTPUT\n  pentad sdk inspect PATH\n\nPATH is a widget folder, SDK .tar or Studio .json. The SDK is local only.\nValidation never executes QML or scripts, installs, extracts, or downloads anything.\nWidget tar is a review artifact, not an installer. Studio pack is canonical JSON.`;
+const HELP=`Pentad SDK v1 — developer tools (no running shell required)\n\n  pentad sdk init widget DIR --id example.greeting --name Greeting\n  pentad sdk init extension DIR --id example.hello --name 'Hello extension'\n  pentad sdk init studio FILE --id studio.first-card --name 'First card'\n  pentad sdk validate PATH\n  pentad sdk pack PATH OUTPUT\n  pentad sdk inspect PATH\n\nPATH is a widget/extension folder, SDK .tar or Studio .json. The SDK is local only.\nValidation never executes QML or scripts, installs, extracts, or downloads anything.\nWidget tar is a review artifact, not an installer. Studio pack is canonical JSON.`;
 function main(args){const [op,first,second,...rest]=args;if(!op||['help','--help','-h'].includes(op)){console.log(HELP);return;}
   if(op==='init'){if(!first||!second||rest.length!==4||rest[0]!=='--id'||rest[2]!=='--name')fail('Use sdk init KIND PATH --id ID --name NAME');console.log(json(init(first,second,rest[1],rest[3])).trimEnd());return;}
   if(!first||!['validate','inspect','pack'].includes(op)||rest.length||(op==='pack'?!second:second!==undefined))fail('Use pentad sdk help');

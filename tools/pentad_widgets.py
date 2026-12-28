@@ -159,7 +159,7 @@ def manifests_in(tree: Path) -> list[dict]:
                 manifest = json.loads(text)
             except (OSError, UnicodeDecodeError, ValueError, RecursionError):
                 continue
-            if not isinstance(manifest, dict) or "id" not in manifest or "entry" not in manifest:
+            if not isinstance(manifest, dict) or "id" not in manifest or ("entry" not in manifest and manifest.get("kind") != "extension"):
                 continue
             found.append({"path": "" if relative == "." else relative, "manifest": manifest})
         if found:

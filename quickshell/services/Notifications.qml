@@ -1,4 +1,5 @@
 import QtQuick
+import '../logic/launch-profile-view.mjs' as LaunchProfiles
 import QtQml
 import Quickshell
 import Quickshell.Io
@@ -346,11 +347,12 @@ QtObject {
         controller.notify({ app: 'Pentad', title: words('Modes'), body: message,
             rule: 'through', actions: [], hints: {}, expireTimeout: -1 });
     }
-    function reportAppRouteProblem(reason) {
+    function reportAppRouteProblem(reason, profileLaunch) {
         if (!nativeEnabled || !controller) return;
         let body;
         if (reason === 'tailscale-profile') body = words('Check the isolated Tailscale profile and its launch permission.');
         else if (reason === 'tailscale-exit-node') body = words('The configured Tailscale exit node is unavailable.');
+        else if (profileLaunch) body = LaunchProfiles.reasonText(reason, source => words(source));
         else return;
         controller.notify({ app: 'Pentad', title: words('Could not launch the app'), body: body,
             rule: 'through', actions: [], hints: {}, expireTimeout: -1 });

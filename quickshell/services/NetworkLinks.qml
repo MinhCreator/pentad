@@ -54,12 +54,34 @@ QtObject {
             else root.load();
         });
     }
-    function launch(id, done) {
+    function browserSupported(id) {
+        const info = routes?.browserSupport?.[id];
+        const entry = DesktopEntries.applications.values.find(item => item.id + ".desktop" === id);
+        if (!info || !entry || entry.runInTerminal) return false;
+        const argv = Array.from(entry.command);
+        return (argv.length === 1 || (argv.length === 2 && (argv[1] === "%u" || argv[1] === "%U")))
+            && Array.from(info.commands || []).includes(argv[0]);
+    }
+    function launch(id, done, profileId, profileRevision, separateBrowser) {
         if (!writable) { done({ok: false}); return; }
         const entry = DesktopEntries.applications.values.find(item => item.id + ".desktop" === id);
-        request("pentad_routes.py", {operation: "launch", root: config.configRoot, app: id,
+        const payload = {operation: "launch", root: config.configRoot, app: id,
             argv: entry ? Array.from(entry.command) : [], terminal: !!entry && entry.runInTerminal,
-            cwd: entry ? entry.workingDirectory : ""}, done);
+            cwd: entry ? entry.workingDirectory : ""};
+        if (profileId !== undefined) {
+            payload.profileId = profileId;
+            payload.profileRevision = profileRevision === undefined ? routes?.revision : profileRevision;
+            if (separateBrowser === true) {
+                if (!browserSupported(id)) { done({ok: false, reason: "browser-unavailable"}); return; }
+                payload.separateBrowser = true;
+            }
+        } else if (separateBrowser === true) { done({ok: false, reason: "unsupported"}); return; }
+        request("pentad_routes.py", payload, done);
+    }
+    function launchVm(profileId, done, profileRevision) {
+        if (!writable) { done({ok: false}); return; }
+        request("pentad_routes.py", {operation: "launch-vm", root: config.configRoot,
+            profileId: profileId, profileRevision: profileRevision === undefined ? routes?.revision : profileRevision}, done);
     }
     function refresh(action, target) {
         if (busy || (!writable && !backendOverride)) return;

@@ -56,6 +56,15 @@ extracting a SDK tar. A Store addition uses the existing
 [catalog v1](../../catalog/v1/README.md) with its pinned commit, license and
 inspection/permission flow; no automatic publication is provided.
 
+## Start a headless extension
+
+    pentad sdk init extension ./example.hello --id example.hello --name "Hello extension"
+
+This creates an offline, no-op action and a separately opt-in silent background tick. The same
+validate, pack and inspect commands work for extensions and widgets with contributions.
+See [Create an extension](../../../docs/development/create-an-extension.md) for installing,
+enabling and handling events without a visible widget.
+
 ## Start a safe Studio card
 
 ```sh

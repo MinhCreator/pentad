@@ -19,6 +19,7 @@ QtObject {
     property string pageId: Nav.initialNav(Catalog.pages).pageId
     // A bar tool whose panel the page should open (a search hit inside that panel asks for it).
     property string toolRequest: ""
+    property string fieldRequest: ""
     // One exact hotkey row requested by an in-process conflict notice.
     property string shortcutRequest: ""
     property string tabId: Nav.initialNav(Catalog.pages).tabId
@@ -203,7 +204,13 @@ QtObject {
         return true;
     }
 
+    function openField(page, key) {
+        openPage(page);
+        fieldRequest = key;
+    }
+
     function openPage(requestedId, requestedTab) {
+        fieldRequest = '';
         shortcutRequest = '';
         const current = { pageId: pageId, tabId: tabId, query: query };
         let nav = current;
