@@ -83,7 +83,7 @@ Item {
         case 'changed': return t('The binding changed. Review it again.');
         case 'not-removed': return t('The original binding is still present. Nothing was replaced.');
         case 'restored': return t('The previous binding was restored.');
-        case 'reloaded': return t('The previous registration is visible after reload; its hidden command is not verified.');
+        case 'reloaded': return t('The previous binding is back, but Pentad can’t verify its command.');
         case 'reload-unverified': return t('Reloaded, but the previous binding could not be verified.');
         case 'failed-restored': return t('Replacement failed. The previous binding was restored.');
         case 'uncertain': return t('Could not verify the change. Review the current binding before retrying.');
@@ -126,6 +126,8 @@ Item {
                 readonly property var previous: !!root.hotkeys && typeof root.hotkeys.recoveryFor === 'function' ? root.hotkeys.recoveryFor(modelData.id) : null
                 readonly property var candidate: !!root.hotkeys && typeof root.hotkeys.describeTakeover === 'function' ? root.hotkeys.describeTakeover(modelData.id) : null
                 readonly property bool repairVisible: !!candidate && (root.problem(modelData) || !!previous || confirming !== '')
+                readonly property string outcome: root.hotkeys && root.hotkeys.overrideMessages ? root.hotkeys.overrideMessages[modelData.id] || '' : ''
+                readonly property bool recovered: outcome === 'restored' || outcome === 'reloaded'
                 readonly property bool working: !!root.hotkeys && !!root.hotkeys.overrideJob
                 property string confirming: ''
                 property string confirmStamp: ''
@@ -213,18 +215,19 @@ Item {
                         textFormat: Text.PlainText
                         text: row.candidate.details.length>1 ? root.t('{count} bindings share this shortcut', {count:row.candidate.details.length})
                             : repair.detail && repair.detail.owner ? root.t('Current binding: {name}', {name:repair.detail.owner})
-                            : root.t('Current binding: application unknown')
+                            : root.t('Hyprland already uses this shortcut.')
                     }
                     PentadText {
                         width: parent.width
-                        visible: root.problem(row.modelData) && !!repair.detail
+                        visible: root.problem(row.modelData) && !!repair.detail && !(repair.detail.opaque && row.outcome === 'reloaded')
                         role: "caption"
                         color: Theme.tokens.textMuted
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        text: repair.detail ? (repair.detail.dispatcher || root.t('Unknown dispatcher'))
-                            + (repair.detail.reference ? ' · ' + root.t('Lua reference {id} (command hidden)', {id:repair.detail.reference})
-                                : repair.detail.argument ? ' · ' + repair.detail.argument : '') : ''
+                        text: !repair.detail ? '' : repair.detail.opaque
+                            ? root.t('Hyprland hides the command for this shortcut.')
+                            : (repair.detail.dispatcher || root.t('Unknown dispatcher'))
+                                + (repair.detail.argument ? ' · ' + repair.detail.argument : '')
                     }
                     PentadText {
                         width: parent.width
@@ -239,17 +242,17 @@ Item {
                             : row.confirming === 'undo' ? (row.previous && row.previous.recoverable
                                 ? root.t('Restore the captured previous binding?')
                                 : root.t('Reload Hyprland’s configuration? Other runtime-only changes may reset; the previous hidden command cannot be guaranteed.'))
-                            : row.previous ? (root.hotkeys.overrideMessages[row.modelData.id] ? '' : root.t('Current session only. Hyprland config unchanged.'))
+                            : row.previous ? (row.outcome ? '' : root.t('Current session only. Hyprland config unchanged.'))
                             : row.candidate && !row.candidate.ok ? root.t('Cannot safely replace this binding. Choose another shortcut.') : ''
                     }
                     PentadText {
                         width:parent.width
                         visible:text!==''
                         role:"caption"
-                        color: root.problem(row.modelData) ? Theme.tokens.error : Theme.tokens.textMuted
+                        color: root.problem(row.modelData) && !row.recovered ? Theme.tokens.error : Theme.tokens.textMuted
                         textFormat:Text.PlainText
                         wrapMode:Text.Wrap
-                        text: root.hotkeys && root.hotkeys.overrideMessages ? root.overrideMessage(root.hotkeys.overrideMessages[row.modelData.id]||'') : ''
+                        text: root.overrideMessage(row.outcome)
                     }
                     Flow {
                         width: parent.width; spacing: Metrics.space2
