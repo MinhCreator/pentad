@@ -242,8 +242,8 @@ Item {
         Item {
             id: top
             readonly property bool mirrored: LayoutMirroring.enabled
-            readonly property real titleLimit: Math.max(0, width - actions.width - Metrics.space4
-                - (corner.visible ? corner.width + Metrics.space4 : 0))
+            readonly property real cornerSpace: corner.visible ? corner.width + Metrics.space4 : 0
+            readonly property real titleLimit: Math.max(0, width - actions.width - Metrics.space4 - cornerSpace)
             readonly property real titleStart: backButton.visible ? backButton.width + crumbLabel.width + 2 * Metrics.space2 : 0
             x: root.gutter
             y: Metrics.space5
@@ -301,7 +301,7 @@ Item {
                 readonly property bool peekable: root.heroKind === "desktop"
                 visible: item !== null || peekable
                 anchors.verticalCenter: parent.verticalCenter
-                x: top.mirrored ? actions.width + Metrics.space4 : actions.x - width - Metrics.space4
+                x: top.mirrored ? 0 : top.width - width
                 spacing: Metrics.space2
                 LayoutMirroring.enabled: top.mirrored
                 PentadSegmented {
@@ -343,8 +343,8 @@ Item {
                     saveMetrics.advanceWidth(root.t("Saved")), saveMetrics.advanceWidth(root.t("Not saved"))))
                 readonly property real preferred: Metrics.panelIcon + 2 * Metrics.space2 + labelRoom + Metrics.controlSmall
                 anchors.verticalCenter: parent.verticalCenter
-                x: top.mirrored ? 0 : top.width - width
-                width: Math.min(preferred, top.width / 2)
+                x: top.mirrored ? top.cornerSpace : top.width - top.cornerSpace - width
+                width: Math.min(preferred, Math.max(0, top.width - top.cornerSpace) / 2)
                 height: Metrics.controlSmall
                 LayoutMirroring.enabled: false
                 LayoutMirroring.childrenInherit: true

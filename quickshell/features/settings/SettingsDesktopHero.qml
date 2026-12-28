@@ -26,20 +26,20 @@ Item {
     readonly property string hover: settings && typeof settings.wallpaperHover === "string" ? settings.wallpaperHover : ""
     readonly property var screens: Quickshell.screens.filter(function(screen) { return screen && screen.name && screen.width > 0 && screen.height > 0; })
     readonly property real gap: Metrics.space4
-    readonly property real tallest: 132
+    // Keep the screens centred between equal side margins. Reserve the hover label's
+    // space even at rest so browsing the gallery never moves the previews.
+    readonly property real sideWidth: Math.max(previewLabel.x + previewLabel.implicitWidth,
+        screens.length > 1 ? same.implicitWidth : 0)
+    readonly property real inlineHeight: 168
+    readonly property bool inlineControls: maxHeight > 0 && totalWidth * inlineHeight / maxHeight + 2 * (sideWidth + gap) <= room
     readonly property real captionHeight: Metrics.space5
-    // One scale for every screen, so their sizes compare: the tallest is at most `tallest` high, and
-    // all of them together fit the width.
-    readonly property real scale: {
-        let widest = 0, high = 1;
-        for (const screen of screens) {
-            widest += screen.width;
-            high = Math.max(high, screen.height);
-        }
-        const room = Math.max(1, width - gap * Math.max(0, screens.length - 1));
-        return widest > 0 ? Math.min(tallest / high, room / widest) : 1;
-    }
-    implicitHeight: header.height + Metrics.space4 + Math.ceil(tallest + captionHeight)
+    // Use one scale for all screens and reserve only the height they actually need.
+    readonly property real maxHeight: screens.reduce((high, screen) => Math.max(high, screen.height), 0)
+    readonly property real totalWidth: screens.reduce((sum, screen) => sum + screen.width, 0)
+    readonly property real room: Math.max(1, width - gap * Math.max(0, screens.length - 1))
+    readonly property real previewScale: totalWidth > 0 ? Math.min((inlineControls ? inlineHeight : 132) / maxHeight, room / totalWidth) : 1
+    readonly property real tallest: Math.max(Metrics.space5, Math.round(maxHeight * previewScale))
+    implicitHeight: screens.length ? monitors.y + monitors.height : header.height
 
     function t(source, args) { return services.text(source, args); }
     function fileUrl(path) {
@@ -119,9 +119,10 @@ Item {
             }
         }
         PentadText {
+            id: previewLabel
             anchors.verticalCenter: parent.verticalCenter
             x: colorDots.width + Metrics.space2
-            width: Math.max(0, same.x - x - Metrics.space2)
+            width: Math.max(0, (root.inlineControls ? monitors.x : same.visible ? same.x : header.width) - x - Metrics.space2)
             visible: root.hover !== ""
             text: root.t("Preview")
             textFormat: Text.PlainText
@@ -147,7 +148,7 @@ Item {
 
     Row {
         id: monitors
-        y: header.height + Metrics.space4
+        y: root.inlineControls ? 0 : header.height + Metrics.space2
         anchors.horizontalCenter: parent.horizontalCenter
         height: root.tallest + root.captionHeight
         spacing: root.gap
@@ -158,7 +159,7 @@ Item {
                 required property var modelData
                 readonly property string name: String(modelData.name)
                 readonly property bool chosen: root.target === name
-                width: Math.max(Metrics.controlSmall, Math.round(modelData.width * root.scale))
+                width: Math.max(Metrics.controlSmall, Math.floor(modelData.width * root.previewScale))
                 height: root.tallest + root.captionHeight
                 activeFocusOnTab: root.screens.length > 1
                 Accessible.role: Accessible.RadioButton
@@ -181,7 +182,7 @@ Item {
                     // Every child is inset inside the corner radius. Avoid a mask texture;
                     // a software Qt scene graph cannot render a MultiEffect mask.
                     clipContent: false
-                    readonly property real screenHeight: Math.max(Metrics.space5, Math.round(monitor.modelData.height * root.scale))
+                    readonly property real screenHeight: Math.max(Metrics.space5, Math.round(monitor.modelData.height * root.previewScale))
                     y: root.tallest - screenHeight
                     width: monitor.width
                     height: screenHeight
