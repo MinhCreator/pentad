@@ -1,4 +1,5 @@
 """Private per-desktop-entry rules. Re-read the store at launch, even after an external edit."""
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,15 @@ import time
 from urllib.parse import urlsplit
 
 from pentad_files import read_document, write_document
+
+TAILSCALE_LAUNCHER = '/usr/local/libexec/pentad-tailscale-launch'
+
+
+def tailscale_ready():
+    return bool(shutil.which('sudo') and os.access(TAILSCALE_LAUNCHER, os.X_OK)
+                and Path('/run/netns/pentad-tailscale').exists()
+                and Path('/run/pentad-tailscale/tailscaled.sock').is_socket())
+
 
 
 def validate(app, rule):
@@ -28,6 +38,10 @@ def validate(app, rule):
                 or url.username is not None or url.path or url.fragment or url.query
                 or any(c.isspace() or c in '\\?#' for c in target)):
             raise ValueError
+    elif rule['kind'] == 'tailscale':
+        if not re.fullmatch(r'[0-9a-fA-F:.]+', target):
+            raise ValueError
+        ipaddress.ip_address(target)
     else:
         raise ValueError
 
@@ -82,6 +96,20 @@ def launch(req, rules):
     cwd = req.get('cwd')
     if rule['kind'] == 'wireguard':
         return {'ok': isolated(target, argv, cwd, env), 'reason': 'tunnel'}
+    if rule['kind'] == 'tailscale':
+        if not tailscale_ready():
+            return {'ok': False, 'reason': 'tailscale-profile'}
+        try:
+            result = subprocess.run(['sudo', '-n', '--', TAILSCALE_LAUNCHER], text=True,
+                                    input=json.dumps(dict(target=target, argv=argv, cwd=cwd, env=env)),
+                                    capture_output=True, timeout=15, check=True)
+            if result.stdout.strip() == 'started':
+                return {'ok': True}
+            if result.stdout.strip() == 'exit-node':
+                return {'ok': False, 'reason': 'tailscale-exit-node'}
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return {'ok': False, 'reason': 'tailscale-profile'}
     for key in ('http_proxy', 'https_proxy', 'all_proxy'):
         env[key] = env[key.upper()] = target
     spawn(argv, cwd, env)
@@ -114,6 +142,7 @@ def handle(req):
     elif op != 'read':
         raise ValueError
     return dict(ok=True, revision=record['revision'], rules=rules, tray=doc['tray'],
+                tailscaleReady=tailscale_ready(),
                 vpnReady=bool(shutil.which('vopono') and shutil.which('ip') and Path('/run/vopono.sock').is_socket()))
 
 

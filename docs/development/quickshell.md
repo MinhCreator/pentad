@@ -216,10 +216,45 @@ including reads slower than a simulated 250 ms polling interval, and cancellatio
 
 ### Application routes
 
-The Network page stores version 1 of `app-routes.json` in the Pentad config directory. It contains a boolean `tray` and a `rules` object keyed by desktop file ID including `.desktop`. Each rule has a `kind` of `proxy` or `wireguard` and a `target` URL or absolute profile path. The revision-checked store writes only on explicit edits. Removing a rule restores normal launching. A missing document means no rules and no tray shortcut. An unreadable or malformed document blocks routed launch checks until repaired.
+The Network page stores version 1 of `app-routes.json` in the Pentad config directory. It contains a boolean `tray` and a `rules` object keyed by desktop file ID including `.desktop`. A rule has a `kind` of `proxy`, `wireguard` or `tailscale`. The corresponding `target` is a proxy URL, an absolute WireGuard profile path or the exit node's Tailscale IP. Existing proxy and WireGuard rules need no migration. Remove Tailscale rules before downgrading to a version that only accepts the original kinds. The revision-checked store writes only on explicit edits. Removing a rule restores normal launching. A missing document means no rules and no tray shortcut. An unreadable or malformed document blocks routed launch checks until repaired.
 
 Spotlight application results, the notification fallback that starts an app and the Trayscale shortcut check the latest rules before launching. Unassigned entries keep their native launch path. Assigned entries use Quickshell's parsed command and working directory. Terminal entries are unsupported. Rules do not intercept file and URL handlers, commands, Steam shortcuts dispatched by Steam, D-Bus actions, active windows or other launchers. Quit existing instances first. Single-instance applications and sandbox launchers can delegate to processes outside the new environment.
 
-HTTP and SOCKS5 rules set the lowercase and uppercase HTTP, HTTPS and ALL proxy variables for the child. These are advisory. Proxy credentials are rejected. WireGuard uses the optional vopono daemon with a trusted custom profile and its normal kill switch. Pentad checks the child user, a distinct network namespace and an IPv4 route through an up WireGuard interface before starting the command. Failure never retries with a direct launch. This checks local routing, not peer reachability or application-level delegation. Pentad does not install a daemon, change host routes for individual apps or import private keys.
+HTTP and SOCKS5 rules set the lowercase and uppercase HTTP, HTTPS and ALL proxy variables for the child. These are advisory. Proxy credentials are rejected. WireGuard uses the optional vopono daemon with a trusted custom profile and its normal kill switch. Pentad checks the child user, a distinct network namespace and an IPv4 route through an up WireGuard interface before starting the command. Failure never retries with a direct launch. This checks local routing, not peer reachability or application-level delegation.
+
+A Tailscale rule uses a separately enrolled daemon in a named Linux network namespace. The installed launcher checks the namespace, its default-deny IPv4 and IPv6 output chain, the selected exit node and an IPv4 route through `tailscale0`. It drops to the desktop user's identity and disables privilege gains before reading the desktop command or its environment. Application IP sockets can use loopback and `tailscale0`. If the tunnel disappears and the kernel looks up the underlay route, the output chain drops those packets. The separate daemon uses the underlay for Tailscale control, peer transport and bootstrap DNS. Only its namespace has this output policy. The host Tailscale exit-node setting remains independent.
+
+Tailscale app routes are for native Wayland apps that start a fresh process. They disable the inherited D-Bus addresses, X11 display and common host resolver sockets. A network namespace covers IP sockets opened by the app and its children. The desktop and filesystem are still shared, so the app must not delegate network work to an already-running instance, a sandbox launcher or a host service over a local socket. Use a separate app profile when necessary. The output chain blocks [Tailscale's direct peer address ranges](https://tailscale.com/docs/reference/reserved-ip-addresses) for apps. The daemon profile uses `--accept-routes=false` to keep advertised subnet routes out of the app namespace.
+
+#### Isolated Tailscale setup
+
+This opt-in setup requires systemd, Tailscale, iproute2, nftables and sudo. Install the three files from a trusted Pentad release. These examples use the repository's `tools/` directory, which the built runtime ships as `helpers/`.
+
+```sh
+sudo install -D -o root -g root -m 0755 tools/pentad_tailscale_launch.py /usr/local/libexec/pentad-tailscale-launch
+sudo install -D -o root -g root -m 0755 tools/pentad_tailscale_network.sh /usr/local/libexec/pentad-tailscale-network
+sudo install -D -o root -g root -m 0644 tools/pentad-tailscale.service /etc/systemd/system/pentad-tailscale.service
+sudo install -d -o root -g root -m 0755 /etc/netns/pentad-tailscale /etc/pentad
+```
+
+Create `/etc/pentad/tailscale-route.conf` with the first three octets of an unused IPv4 `/30` ending in `.0/30` and the host uplink interface. For example, `PENTAD_TAILSCALE_PREFIX=10.204.89` and `PENTAD_TAILSCALE_UPLINK=enp1s0` use `10.204.89.0/30` on `enp1s0`. Choose values that suit the host's network. Enable IPv4 forwarding in the host's system configuration and allow forwarded traffic from `pentad-ts-host` to the chosen uplink in the host firewall. The service supplies source NAT and filters the veth link. Existing host firewall restrictions still apply. The service leaves the host's forwarding setting and default route alone.
+
+In `/etc/netns/pentad-tailscale/resolv.conf`, set a `nameserver` reachable through the uplink for daemon bootstrap and through the exit node for apps. Use a resolver you trust with an IP outside the Tailscale address ranges. Copy `/etc/nsswitch.conf` to `/etc/netns/pentad-tailscale/nsswitch.conf` and set its `hosts:` line to `hosts: files dns`. Keep the profile files root-owned. The launcher checks both files are mounted before it starts an app.
+
+Use `sudo visudo -f /etc/sudoers.d/pentad-tailscale` to grant the desktop user just this root-owned entry point. Replace `DESKTOP_USER` with the actual login. The `""` limits the grant to the command without arguments.
+
+```sudoers
+DESKTOP_USER ALL=(root) NOPASSWD: /usr/local/libexec/pentad-tailscale-launch ""
+```
+
+Start the separate service, enroll its device in your tailnet, then use an approved exit node. Replace `EXIT_NODE_IP` with the node's Tailscale IP. The DNS and subnet-route settings keep this profile's resolver and routing independent.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now pentad-tailscale.service
+sudo ip netns exec pentad-tailscale tailscale --socket=/run/pentad-tailscale/tailscaled.sock up --accept-dns=false --accept-routes=false --exit-node=EXIT_NODE_IP
+```
+
+In **Settings → Network → Applications**, choose an app, select **Tailscale exit node**, enter the same IP, and save. Fully quit the app and launch it again from Spotlight. If the service is restarted, quit and relaunch the apps to join the new namespace. To remove the feature, remove its app rules, quit those apps and disable the service. Remove the sudoers entry and the installed profile files. The enrolled device's persistent state remains in `/var/lib/pentad-tailscale` until an administrator removes it.
 
 The control center and optional tray indicator share a ten-second refresh while visible. The Tailscale CLI reports peers and changes the exit node for the entire device. Syncthing uses its HTTP REST API on loopback, without redirects or proxy inheritance. The helper reads the API key from the local GUI configuration (STCONFDIR, STHOMEDIR, XDG state or legacy XDG config). The key never enters QML or the routes document. HTTPS and remote GUI endpoints are unsupported. Preview and safe mode perform no requests.

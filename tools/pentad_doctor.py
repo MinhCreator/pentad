@@ -81,6 +81,8 @@ FEATURES = (
     Feature("Mobile modem", (program("mmcli", "modemmanager"),)),
     Feature("Bluetooth", (program("bluetoothctl", "bluez-utils"),)),
     Feature("Tailscale", (program("tailscale"),)),
+    Feature("Isolated Tailscale app routes",
+            (program("tailscale"), program("ip", "iproute2"), program("nft", "nftables"), program("sudo"))),
     # The shell talks to the daemon over D-Bus; powerprofilesctl only shows that the daemon is installed.
     Feature("Power profiles",
             (program("powerprofilesctl", "power-profiles-daemon"), program("busctl", "systemd"))),
