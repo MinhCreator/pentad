@@ -348,6 +348,8 @@ Every part of the bar and the right menu is a widget described by a `manifest.js
 
 A widget someone shares in a git repository installs from Settings → Widgets → From a link, which also updates and removes it. Widgets run with your user's rights, so install only from people you trust.
 
+The [Developer SDK v1](packages/sdk/v1/README.md) provides local `pentad sdk init`, `validate`, `pack`, and `inspect` for widget source and data-only Studio cards. It never executes widget code during validation.
+
 [Create a widget](docs/development/create-a-widget.md) walks through a first widget step by step, with a complete [example](packages/widget-api/v1/examples/greeting/) to copy. The [widget API reference](packages/widget-api/v1/README.md) covers the manifest, slots and the services a widget can use, and [widget design](docs/development/widgets.md) the visual rules. A widget can carry its own translations. The API is experimental and may still change.
 
 ## Troubleshooting

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "developerRuntime": "Node.js 20+ (optional, local only)",
+  "contracts": [
+    {"id":"widget-api","version":1,"schema":"packages/widget-api/v1/manifest.schema.json","types":"packages/widget-api/v1/contracts.d.ts","reference":"packages/widget-api/v1/README.md","example":"packages/widget-api/v1/examples/greeting","trust":"reviewed executable code; unsandboxed"},
+    {"id":"studio-card","version":1,"schema":"packages/studio/v1/card.schema.json","reference":"packages/studio/v1/README.md","example":"packages/studio/v1/starter.json","trust":"declarative local visual data only"},
+    {"id":"desktop-setup","version":1,"schema":"packages/desktop/v1/desktop.schema.json","reference":"packages/desktop/v1/README.md","trust":"portable appearance and placement data only"},
+    {"id":"catalog","version":1,"schema":"packages/catalog/v1/catalog.schema.json","reference":"packages/catalog/v1/README.md","trust":"pinned reviewed commit; install separately with consent"}
+  ],
+  "core": {"repository":"https://github.com/maxxxbond/pentad-core","commit":"ceaa7730611fa2b023609ead45fb4812eb72c7a8","sourceVersion":"0.1.0","workerProtocol":1,"desktopProviderContract":1,"publishedPackage":false,"protocolDoc":"docs/protocol-v1.md","desktopDoc":"docs/desktop.md"}
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "origin": "https://pentad.one",
+  "resource": "/api/sync/v1/slots/{id}",
+  "availability": "/api/sync/v1/availability",
+  "authentication": "Bearer token (Authorization header only)",
+  "encoding": "canonical base64url without padding",
+  "idBytes": 16,
+  "tokenBytes": 32,
+  "keyBytes": 32,
+  "cipher": "AES-256-GCM",
+  "nonceBytes": 12,
+  "tagBytes": 16,
+  "aad": "pentad-sync/v1:{id}:{revision}",
+  "plaintextFormat": "pentad-desktop v1",
+  "plaintextName": "Synced desktop",
+  "maxPlaintextBytes": 65536,
+  "maxCiphertextBytes": 65552,
+  "maxRequestBytes": 98304,
+  "maxRevision": 9007199254740991,
+  "expiresAfterWriteDays": 90,
+  "expiredAuthenticationGraceDays": 30,
+  "operations": {
+    "POST": {"expectedRevision": 0, "envelope": true, "resultRevision": 1},
+    "GET": {"body": false, "result": "revision and envelope"},
+    "PUT": {"expectedRevision": "current", "envelope": true, "resultRevision": "current + 1"},
+    "DELETE": {"expectedRevision": "current", "envelope": false, "resultRevision": "current + 1"}
+  }
+}

@@ -7,7 +7,7 @@ import { builtinOnly, exposed, externalServices, forwarded, forwardedFunctions, 
 const read = name => readFileSync(new URL(`../../quickshell/${name}`, import.meta.url), 'utf8');
 const repoFile = name => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
 
-test('the widget services facade forwards every container member except the worker, the Models page state, drag motion, the game launch option, the window mode, game adapters, the interface sounds, the firewall, privacy, compressed memory, the Ring, picture in picture, the shelf at the pointer the internal Steam poller, the assistant tool runner, the resource warnings the backup file, lighting and the Greeter appearance publisher', () => {
+test('the widget services facade forwards every container member except the worker, the Models page state, drag motion, the game launch option, the window mode, game adapters, the interface sounds, the firewall, privacy, compressed memory, the Ring, picture in picture, the shelf at the pointer the internal Steam poller, the assistant tool runner, the resource warnings the backup file, lighting the Greeter appearance publisher and the desktop setup controller', () => {
   const container = read('services/Services.qml');
   // Top-level members of the container: one indent level inside the root object.
   const properties = [...container.matchAll(/^ {4}(?:readonly )?property [\w.]+ (\w+)\b/gm)].map(match => match[1]);
@@ -15,7 +15,7 @@ test('the widget services facade forwards every container member except the work
   assert.ok(properties.includes('worker') && properties.includes('capabilities') && properties.includes('audio'));
   assert.deepEqual(functions.sort(), ['brightnessFor', 'plural', 'releaseBrightness', 'text']);
 
-  assert.deepEqual([...withheld], ['worker', 'modelSettings', 'dragMotion', 'gameLaunch', 'windowMode', 'windowBorders', 'gameAdapters', 'sounds', 'firewall', 'privacy', 'zram', 'soundFilters', 'soundProfiles', 'soundPath', 'ring', 'snippets', 'modes', 'pip', 'pointerShelf', 'steamDownloads', 'assistantToolRunner', 'resourceWatch', 'selfCheck', 'backup', 'lighting', 'greeterAppearance'],
+  assert.deepEqual([...withheld], ['worker', 'modelSettings', 'dragMotion', 'gameLaunch', 'windowMode', 'windowBorders', 'gameAdapters', 'sounds', 'firewall', 'privacy', 'zram', 'soundFilters', 'soundProfiles', 'soundPath', 'ring', 'snippets', 'modes', 'pip', 'pointerShelf', 'steamDownloads', 'assistantToolRunner', 'resourceWatch', 'selfCheck', 'backup', 'lighting', 'greeterAppearance', 'desktopSetup', 'storeTemplates', 'studioCards', 'cloudSync'],
     'only the worker, the Models page state, drag motion, the game launch option, the window mode, game adapters, the interface sounds, the firewall, privacy, compressed memory, the Ring, picture in picture, the shelf at the pointer the internal Steam poller, the assistant tool runner, the resource warnings the backup file, lighting and Greeter appearance publisher are withheld');
   assert.deepEqual([...builtinOnly], ['chat', 'assistant', 'changeJournal', 'gameDiagnostics']);
   assert.deepEqual([...forwarded, ...builtinOnly, ...withheld, 'capabilities'].sort(), [...properties].sort(),
@@ -30,6 +30,7 @@ test('the widget services facade forwards every container member except the work
   for (const name of ['forwarded', 'builtinOnly', 'forwardedFunctions']) assert.match(facade, new RegExp(`Members\\.${name}\\.forEach`));
   assert.match(facade, /Members\.exposed\(name, false\)/);
   const declared = [...facade.matchAll(/^ {4}property var (\w+)\b/gm)].map(match => match[1]);
+  assert.ok(!declared.includes('desktopSetup'), 'the desktop setup and its private undo are host-internal');
   assert.ok(!declared.includes('greeterAppearance'), 'system-wide authenticated Greeter sync must not be forwarded to widgets');
   assert.deepEqual(declared.sort(), [...forwarded, ...builtinOnly, ...functions, 'capabilities'].sort(),
     'every forwarded member is a declared property, and nothing else is');
@@ -67,6 +68,8 @@ test('external widgets get exactly the documented WidgetServices of widget API v
   assert.equal(exposed('modelSettings', true), false);
   assert.equal(exposed('modelSettings', false), false);
   assert.equal(exposed('worker', false), false);
+  assert.equal(exposed('desktopSetup', true), false);
+  assert.equal(exposed('desktopSetup', false), false);
   assert.equal(exposed('assistantToolRunner', true), false);
   assert.equal(exposed('assistantToolRunner', false), false);
   assert.equal(exposed('unknown', true), false);

@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Pentad private sync recovery credentials v1 (keep private)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "id", "token", "key"],
+  "properties": {
+    "format": {"const": "pentad-cloud-recovery"},
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{22}$"},
+    "token": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"},
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}
+  }
+}

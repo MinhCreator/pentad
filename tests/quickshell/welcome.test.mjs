@@ -56,7 +56,7 @@ test('the widgets card covers the sections a person arranges, never the fixed le
   assert.ok(steps.some(step => step.id === 'widgets'));
 });
 
-test('each section offers the widgets its manifests name, tools excluded', () => {
+test('each section offers the widgets its manifests name, tools and authored Studio cards excluded', () => {
   assert.deepEqual(ids('right-menu', layout()), ['pentad.workspaces', 'pentad.weather', 'pentad.player', 'pentad.clock', 'pentad.telemetry', 'pentad.audio-mixer']);
   assert.deepEqual(ids('left', layout()), ['showWorkspaces*', 'showActiveTitle*', 'pentad.weather', 'pentad.clock', 'pentad.focus', 'pentad.work', 'pentad.tools', 'pentad.shelf', 'pentad.telemetry*', 'pentad.audio-mixer', 'pentad.pinned-tiles', 'pentad.tray', 'pentad.status']);
   assert.deepEqual(ids('center', layout()), ['pentad.activity*', 'pentad.player*']);

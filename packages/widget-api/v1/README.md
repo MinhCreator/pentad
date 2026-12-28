@@ -2,7 +2,7 @@
 
 The contract between Pentad and a widget: what a widget declares, what it receives and what it may call. It covers built-in widgets and the ones people write for themselves, which use the same manifest.
 
-New here? Start with [Create a widget](../../../docs/development/create-a-widget.md), a step-by-step guide, and the complete [example widget](examples/greeting/). This page is the reference.
+New here? Start with the [local Developer SDK](../../sdk/v1/README.md) for a scaffold and metadata checks, or [Create a widget](../../../docs/development/create-a-widget.md), a step-by-step guide, and the complete [example widget](examples/greeting/). This page is the reference.
 
 | Part | What it is |
 | --- | --- |

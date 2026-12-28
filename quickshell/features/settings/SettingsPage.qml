@@ -508,6 +508,20 @@ Item {
                 height: visible ? item.implicitHeight : 0
                 onActiveChanged: if(!active && root.services.greeterAppearance) root.services.greeterAppearance.cancel()
             }
+            Loader {
+                width: body.width
+                active: root.heroKind === "desktop" && root.services.cloudSync !== undefined
+                sourceComponent: SettingsCloudSync { services: root.services }
+                visible: active && item !== null
+                height: visible ? item.implicitHeight : 0
+            }
+            Loader {
+                width: body.width
+                active: root.heroKind === "desktop" && root.services.desktopSetup !== undefined
+                sourceComponent: SettingsDesktopShare { services: root.services }
+                visible: active && item !== null
+                height: visible ? item.implicitHeight : 0
+            }
             Repeater {
                 model: root.sectionRows
                 delegate: Row {

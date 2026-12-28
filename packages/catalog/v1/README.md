@@ -19,3 +19,27 @@ commits, duplicate ids and any entry the runtime would drop. Zero seed hashes
 are deliberate placeholders and must be replaced before release.
 
 Hosting, cache, consent and installation: [Catalog](../../../docs/development/catalog.md).
+
+## Store in Settings
+
+The existing catalog page is now **Store**. The catalog URL and v1 manifest
+format are unchanged. A package is reviewed at its pinned commit, and the
+inspection shows its declared widget version and API, slots, execution type,
+capabilities and credentials, plus the actual PATH evidence for declared
+programs. A missing dependency is not installed silently; no minimum version
+is guessed when the catalog does not declare one. A listed QML widget runs
+with the user's rights, not in a sandbox. Themes preview their declared accent
+and apply separately after installation. The existing managed-file ownership,
+consent hash, update, and removal mechanisms still apply.
+
+The Automations filter adds two bundled recipes, `pentad.private-presentation`
+(existing automatic Do not disturb rules) and `pentad.low-motion` (motion and
+blur options). Each is a frozen v1 list in `quickshell/logic/store-templates.mjs`;
+only these IDs select recipes. They are never downloaded or interpreted as
+scripts. Review shows the exact old and new values before a single revision-
+checked Config write. Undo checks the written revision and refuses to replace
+intervening changes; the regular change journal also records each save. The
+screen sharing mechanism and critical/important notification policy remain
+those of the existing shell. There is no general automation scripting engine,
+remote automation installation, community submission service or promise of
+full desktop compatibility in this phase.

@@ -35,8 +35,9 @@ export const builtinOnly = Object.freeze(['chat', 'assistant', 'changeJournal', 
 // for the administrator password, the Ring, which runs the person's own commands and presses keys
 // in their windows, the text snippets, which hold private text, the sound filters, which run processes and load libraries, their profiles and the signal path, which change where sound plays, picture in picture, which copies any window, the shelf at the pointer, the internal Steam download poller, the assistant’s file-action runner, the resource warnings, the self-check, which installs packages and takes keys,
 // the backup file and lighting, which reads and replaces every setting, and the Greeter
-// appearance publisher, which opens an administrator challenge to change system-wide login data.
-export const withheld = Object.freeze(['worker', 'modelSettings', 'dragMotion', 'gameLaunch', 'windowMode', 'windowBorders', 'gameAdapters', 'sounds', 'firewall', 'privacy', 'zram', 'soundFilters', 'soundProfiles', 'soundPath', 'ring', 'snippets', 'modes', 'pip', 'pointerShelf', 'steamDownloads', 'assistantToolRunner', 'resourceWatch', 'selfCheck', 'backup', 'lighting', 'greeterAppearance']);
+// appearance publisher, which opens an administrator challenge to change system-wide login data,
+// and the desktop setup controller, which holds private local Undo snapshots and applies settings.
+export const withheld = Object.freeze(['worker', 'modelSettings', 'dragMotion', 'gameLaunch', 'windowMode', 'windowBorders', 'gameAdapters', 'sounds', 'firewall', 'privacy', 'zram', 'soundFilters', 'soundProfiles', 'soundPath', 'ring', 'snippets', 'modes', 'pip', 'pointerShelf', 'steamDownloads', 'assistantToolRunner', 'resourceWatch', 'selfCheck', 'backup', 'lighting', 'greeterAppearance', 'desktopSetup', 'storeTemplates', 'studioCards', 'cloudSync']);
 // Everything an external widget receives. `capabilities` is the per-instance facade
 // (plugins/CapabilityFacade.qml), never the container's service.
 export const externalServices = Object.freeze(['apiVersion', 'preview', 'safeMode', 'text', 'plural', 'audio', 'media',

@@ -70,6 +70,8 @@ QtObject {
             return JSON.stringify({ ok: accepted, reason: accepted ? 'accepted' : 'unavailable' });
         }
         if (command === 'layout') return JSON.stringify(layoutRequest(data));
+        if (command === 'desktop') return JSON.stringify(services.desktopSetup.request(data));
+        if (command === 'studio') return JSON.stringify(services.studioCards.request(data));
         if (command === 'stash') {
             const action = data.action === undefined ? 'toggle' : data.action;
             if (!['toggle', 'open', 'close'].includes(action))

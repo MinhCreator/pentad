@@ -78,6 +78,12 @@ if (missing.length) {
     await copyTree(path.join(repo, 'tools'), path.join(staging, 'helpers'));
     await copyTree(path.join(repo, 'packages/catalog/v1'), path.join(staging, 'packages/catalog/v1'));
     await copyTree(path.join(repo, 'packages/theme/v1'), path.join(staging, 'packages/theme/v1'));
+    await copyTree(path.join(repo, 'packages/desktop/v1'), path.join(staging, 'packages/desktop/v1'));
+    await copyTree(path.join(repo, 'packages/studio/v1'), path.join(staging, 'packages/studio/v1'));
+    await copyTree(path.join(repo, 'packages/widget-api/v1'), path.join(staging, 'packages/widget-api/v1'));
+    await copyTree(path.join(repo, 'packages/sdk/v1'), path.join(staging, 'packages/sdk/v1'));
+    await copyTree(path.join(repo, 'packages/cloud/v1'), path.join(staging, 'packages/cloud/v1'));
+    await copyTree(path.join(repo, 'docs/development'), path.join(staging, 'docs/development'));
     const packageInfo = JSON.parse(await readFile(path.join(repo, 'package.json'), 'utf8'));
     await writeFile(path.join(staging, 'packages/catalog/v1/pentad-version.json'), JSON.stringify({ version: packageInfo.version }));
     // Source of the optional Hyprland plugin; helpers/pentad_hypr_plugin.py builds it on the user's machine.

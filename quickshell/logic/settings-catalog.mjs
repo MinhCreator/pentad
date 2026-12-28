@@ -516,6 +516,7 @@ export const pages = [
         { key: 'widgets', kind: 'select', control: 'catalog', document: 'layout', path: 'widgets',
           label: 'Widgets', keywords: ['add', 'enable', 'order'] },
       ] },
+      { id: 'studio', label: 'Studio', items: [{ key: 'studioCardsPanel', kind: 'text', control: 'panel', panel: 'studio-cards', label: 'Studio cards', keywords: ['studio', 'widget designer', 'import', 'card'] }] },
       { id: 'sources', label: 'From a link',
         help: 'Widgets made by others, installed from a git repository into your plugins folder.', items: [
         { key: 'widgetSourcesPanel', kind: 'text', control: 'panel', panel: 'widget-sources', label: 'Install from a link' },
@@ -523,11 +524,11 @@ export const pages = [
     ],
   },
   {
-    id: 'catalog', group: 'shell', icon: 'material/extension-symbolic.svg', label: 'Catalog',
-    summary: 'Widgets, games, themes and translations',
-    keywords: ['catalog', 'store', 'install', 'download', 'widgets', 'adapters', 'themes', 'translations', 'spotlight'],
-    sections: [{ id: 'discover', label: 'Catalog', items: [
-      { key: 'catalogPanel', kind: 'text', control: 'panel', panel: 'catalog', label: 'Catalog' },
+    id: 'catalog', group: 'shell', icon: 'material/extension-symbolic.svg', label: 'Store',
+    summary: 'Widgets, themes, automation templates, games and translations',
+    keywords: ['catalog', 'store', 'install', 'download', 'widgets', 'adapters', 'themes', 'translations', 'spotlight', 'automation'],
+    sections: [{ id: 'discover', label: 'Store', items: [
+      { key: 'catalogPanel', kind: 'text', control: 'panel', panel: 'catalog', label: 'Store' },
     ] }],
   },
   {
