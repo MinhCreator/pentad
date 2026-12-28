@@ -82,7 +82,7 @@ export const defaults = {
   layout: { schemaVersion: 1, barHeight: 40, showActiveTitle: true, showWorkspaces: true, showSeconds: false, clockLayout: 'stacked', clockSize: 18, trayIcons: 'soft', widgets: defaultWidgets,
     controlCenter: defaultQuickMenu, audioPresentation: 'range-horizontal', barTools: barToolsDefaults, barTiles: [], trayHidden: [],
     clockFormat: '24h', clockDate: 'day-month', showBatteryPercent: false, showDeviceBattery: true, workspaceCount: 5, presets: [], barAutoHide: false, barTransparent: false, barEdge: 'top' },
-  interface: { language: 'auto', firstDayOfWeek: 'auto', levelOverlay: true, notificationTimeout: 7, notificationPopups: 3,
+  interface: { voiceTypingProvider: 'auto', language: 'auto', firstDayOfWeek: 'auto', levelOverlay: true, notificationTimeout: 7, notificationPopups: 3,
     stashWindow: 'overlay', barMenus: 'speed', notificationStyle: 'toast', superKeyLogo: 'pentad', polkitAgent: true,
     notificationRules: {}, focusFullscreen: focusDefaults.focusFullscreen, focusScreenShare: focusDefaults.focusScreenShare,
     focusSchedule: focusDefaults.focusSchedule, focusFrom: focusDefaults.focusFrom, focusTo: focusDefaults.focusTo,
@@ -268,6 +268,7 @@ export function parseDocument(name, text) {
         }
       }
     } else if (name === 'interface') {
+      if (!['auto', 'off', 'handy', 'voxtype'].includes(value.voiceTypingProvider)) throw new Error('Invalid voice typing provider');
       if (value.language !== 'auto' && !isLanguageCode(value.language)) throw new Error('Invalid language');
       if (!['auto', 'monday', 'sunday', 'saturday'].includes(value.firstDayOfWeek)) throw new Error('Invalid first day of week');
       if (typeof value.levelOverlay !== 'boolean') throw new Error('Invalid level overlay toggle');

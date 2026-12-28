@@ -468,7 +468,7 @@ Item {
             PentadButton {
                 id: mic
                 objectName: 'chat-dictate'
-                visible: !!root.voice?.enabled
+                visible: !!root.voice?.enabled && root.voice?.preferred !== "off"
                 width: height
                 focusPolicy: Qt.TabFocus
                 onActiveFocusChanged: if (!activeFocus && root.dictating) Qt.callLater(root.checkVoiceFocus)
@@ -480,7 +480,7 @@ Item {
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.text: accessibleName
                 requestedEnabled: !!root.voice && (root.dictating ? root.voice.phase === 'recording'
-                    : root.voice.phase === 'idle' && !root.voice.checking)
+                    : root.voice.phase === 'idle' && !root.voice.checking && !root.voice.actionPending)
                 onClicked: root.toggleVoice()
             }
             PentadButton {

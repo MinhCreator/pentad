@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { choices } from '../../quickshell/logic/voice-typing.mjs';
+import { choices, activeProvider } from '../../quickshell/logic/voice-typing.mjs';
 import { pages } from '../../quickshell/logic/settings-catalog.mjs';
 import { search } from '../../quickshell/logic/settings-search.mjs';
 
@@ -29,4 +29,17 @@ test('voice app names and dictation search open the voice tab', () => {
     assert.equal(hit.pageId, 'input');
     assert.equal(hit.tabId, 'voice');
   }
+});
+
+test('automatic provider chooses only available apps; explicit unavailable and off never fallback', () => {
+  const status = { ok: true, desktop: 'niri', installed: ['handy','voxtype'],
+    providers: { handy: { state: 'available' }, voxtype: { state: 'daemon-stopped' } } };
+  assert.equal(activeProvider(status, 'auto'), 'handy');
+  assert.equal(activeProvider(status, 'voxtype'), '');
+  assert.equal(activeProvider(status, 'off'), '');
+  assert.equal(activeProvider(status, 'handy'), 'handy');
+  status.providers.voxtype.state = 'available';
+  assert.equal(activeProvider(status, 'auto'), 'voxtype');
+  status.ok = false;
+  assert.equal(activeProvider(status, 'auto'), '');
 });
