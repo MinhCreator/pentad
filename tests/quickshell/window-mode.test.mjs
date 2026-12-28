@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MODE, MODES, RULE_NAME, SETTINGS_RULE_NAME, floatCommand, normalizeMode, ruleCommand, settingsGeometry, settingsPlacement, settingsRuleCommand, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
+import { DEFAULT_MODE, MODES, RULE_NAME, SETTINGS_RULE_NAME, SETTINGS_WINDOW_MODES, DEFAULT_SETTINGS_WINDOW, normalizeSettingsWindow, floatCommand, normalizeMode, ruleCommand, settingsGeometry, settingsPlacement, settingsRuleCommand, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
 
 test('window mode is tile or float, tile by default', () => {
   assert.deepEqual(MODES, ['tile', 'float']);
@@ -86,4 +86,11 @@ test('settings float from their first frame through one exact rule', () => {
   assert.deepEqual(settingsRuleCommand('', 'Pentad Settings', false), []);
   assert.deepEqual(settingsRuleCommand('pentad', '', true), []);
   assert.deepEqual(settingsRuleCommand('pentad', 'x'.repeat(201), false), []);
+});
+
+test('the Settings window floats unless the user picks tiled', () => {
+  assert.deepEqual(SETTINGS_WINDOW_MODES, ['float', 'tile']);
+  assert.equal(DEFAULT_SETTINGS_WINDOW, 'float');
+  assert.equal(normalizeSettingsWindow('tile'), 'tile');
+  for (const bad of [undefined, '', 'Tile', 'auto', 1, null]) assert.equal(normalizeSettingsWindow(bad), 'float');
 });

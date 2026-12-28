@@ -33,11 +33,12 @@ FloatingWindow {
         services.popups.hostVisibility("settings", false);
     }
 
-    // A native toplevel can still be tiled. Float only this window, once, on Hyprland.
+    // A native toplevel can still be tiled. Float only this window, once, on Hyprland, unless
+    // Settings → Windows → Settings window asks for it to be tiled.
     readonly property var toplevel: ToplevelManager.toplevels.values.find(item =>
         item.appId === Quickshell.appId && item.title === window.title) || null
     property bool placed: false
-    readonly property var client: !placed && toplevel && services.windowMode.enabled && services.compositor.hyprland
+    readonly property var client: !placed && toplevel && services.windowMode.enabled && services.windowMode.settingsFloats && services.compositor.hyprland
         ? services.compositor.toplevels.values.find(item => item.wayland === window.toplevel) || null : null
     readonly property string address: client ? services.hyprland.canonicalAddress(client.address) : ""
     onAddressChanged: if (address) Qt.callLater(place)

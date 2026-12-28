@@ -87,6 +87,13 @@ export function settingsPlacement(address, screen, usingLua) {
 // when Settings closes; the placement above only lifts it afterwards. A Lua config names the rule,
 // so applying it again replaces it.
 export const SETTINGS_RULE_NAME = 'pentad-settings-window';
+// Settings → Windows → Settings window: Pentad floats its Settings window (the default), or leaves it to
+// Hyprland's layout like any other new window.
+export const SETTINGS_WINDOW_MODES = Object.freeze(['float', 'tile']);
+export const DEFAULT_SETTINGS_WINDOW = 'float';
+export function normalizeSettingsWindow(value) {
+  return SETTINGS_WINDOW_MODES.includes(value) ? value : DEFAULT_SETTINGS_WINDOW;
+}
 
 // An anchored pattern for an exact app id or title. Characters a regex, hyprlang or a Lua string
 // would read specially match any one character instead, so the rule can never break or widen

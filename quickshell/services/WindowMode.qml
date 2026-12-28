@@ -32,7 +32,11 @@ QtObject {
     // The Settings window's title in the current language; Services.qml passes it. The window rule
     // below floats that window from its first frame, in either mode.
     property string settingsTitle: ''
-    readonly property var settingsRule: Rules.settingsRuleCommand(Quickshell.appId, root.settingsTitle, !!root.compositor.usingLua)
+    // Settings → Windows → Settings window: 'float' (the default) or 'tile', left to Hyprland's layout.
+    readonly property string settingsWindow: Rules.normalizeSettingsWindow(config && config.documents && config.documents.interface ? config.documents.interface.settingsWindow : '')
+    readonly property bool settingsFloats: root.settingsWindow === 'float'
+    readonly property var settingsRule: root.settingsFloats
+        ? Rules.settingsRuleCommand(Quickshell.appId, root.settingsTitle, !!root.compositor.usingLua) : []
     // The Settings rule last sent; '' after a config reload, which drops runtime rules.
     property string settingsRuleSent: ''
 
@@ -48,8 +52,17 @@ QtObject {
     onEnabledChanged: Qt.callLater(root.applySettingsRule)
 
     function applySettingsRule() {
-        if (!root.enabled || !root.compositor.hyprland || root.settingsRule.length === 0)
+        if (!root.enabled || !root.compositor.hyprland)
             return;
+        // Choosing Tiled drops the rule the only way Hyprland allows: a config reload, which also
+        // drops the floating rule; the reload handler below adds back whatever still applies.
+        if (root.settingsRule.length === 0) {
+            if (root.settingsRuleSent !== '') {
+                root.settingsRuleSent = '';
+                root.run([['hyprctl', 'reload']]);
+            }
+            return;
+        }
         const key = JSON.stringify(root.settingsRule);
         if (key === root.settingsRuleSent)
             return;
