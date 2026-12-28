@@ -210,6 +210,29 @@ def main():
                 click(v,find(r,'chat-session-preview'),Qt.Key.Key_Return)
                 assert r.property('reverted')==0 and r.property('previews')==1
                 shot(v,r,args.screenshots,'05-review-exact-values')
+                session = find(r,'chat-session-s1').parentItem()
+                values = lambda key: [it.property('text') for it in walk(session)
+                    if it.isVisible() and it.objectName()==key]
+                assert values('chat-session-source-value')==['Smooth','#3c5d1d']
+                assert values('chat-session-target-value')==['Jelly','#869677']
+                assert not values('chat-session-raw-path')
+                click(v,find(r,'chat-session-details'),Qt.Key.Key_Return)
+                assert values('chat-session-raw-path')==['theme.motionStyle','theme.accent']
+                assert r.property('reverted')==0
+                shot(v,r,args.screenshots,'16-review-details')
+                click(v,find(r,'chat-session-details'))
+                assert not values('chat-session-raw-path')
+                for width in (250,374):
+                    v.resize(width,630);QTest.qWait(120)
+                    for key in ('chat-session-source-value','chat-session-target-value','chat-session-confirm','chat-session-cancel','chat-session-details'):
+                        item=find(r,key)
+                        pos=item.mapToScene(item.boundingRect().topLeft())
+                        assert pos.x()>=0 and pos.x()+item.width()<=width+0.5,(key,width,pos,item.width())
+                    assert r.property('reverted')==0
+                    if width==250:
+                        r.setProperty('catalog',catalog);QTest.qWait(120)
+                        shot(v,r,args.screenshots,'17-narrow-review-uk')
+                        r.setProperty('catalog',{});QTest.qWait(120)
                 click(v,find(r,'chat-session-cancel'))
                 assert r.property('reverted')==0 and named(r,'chat-session-confirm') is None
                 click(v,find(r,'chat-session-preview'))

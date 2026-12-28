@@ -159,6 +159,9 @@ ShellRoot {
             if (root.phase === 0) {
                 if (capsule) capsule.parent.parent = backdrop;
                 root.check('capsule-and-card-exist', !!capsule && !!card);
+                root.check('spotlight-surfaces-draw-one-borderless-silhouette', [capsule, card].every(surface =>
+                    surface && surface.fill.a === 1 && surface.edge.a === 0 && surface.castsShadow && surface.singlePassShadow
+                    && !surface.contains(Qt.point(0, 0)) && surface.contains(Qt.point(surface.width / 2, surface.height / 2))));
                 const homeView = root.find(host.contentItem, 'spotlight-home');
                 root.check('home-shows-tiles-and-chips', !!homeView && homeView.visible && !!root.find(host.contentItem, 'spotlight-tile-5')
                     && !!root.find(host.contentItem, 'spotlight-chip-='));
@@ -233,6 +236,8 @@ ShellRoot {
             } else if (root.phase === 3) {
                 const menu = root.find(host.contentItem, 'spotlight-menu');
                 root.check('actions-open-as-a-menu-over-the-list', !!menu && menu.visible && menu.width < 300, String(menu?.width));
+                root.check('actions-menu-draws-one-borderless-silhouette', !!menu && menu.fill.a === 1 && menu.edge.a === 0
+                    && menu.castsShadow && menu.singlePassShadow);
                 root.spotlight.page = 'results';
                 root.spotlight.query = 'cb ';
                 const clip = (id, title, kind, extra) => Object.assign({ id: 'clip-' + id, category: 'clipboard', title: title,

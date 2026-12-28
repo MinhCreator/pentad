@@ -138,8 +138,9 @@ PanelWindow {
             if (spotlight.group(spotlight.results[i]) !== firstGroup) return '';
         return firstGroup;
     }
-    // Surfaces are frosted: translucent here, blurred by the compositor's layer rule for 'pentad-spotlight'.
-    readonly property color glassFill: Qt.alpha(Theme.tokens.surfaceRaised, 0.9)
+    // A solid interior leaves transparency only to the antialiased contour and shadow.
+    // The shadow is drawn with the fill in a single pass, without a compositor blur cutout.
+    readonly property color surfaceFill: Theme.tokens.surfaceRaised
     readonly property var activeContent: content.item
     readonly property var search: activeContent?.searchField || null
     readonly property var resultKeys: activeContent?.resultKeys || null
@@ -803,9 +804,9 @@ PanelWindow {
                         id: capsule
                         objectName: 'spotlight-capsule'
                         width: parent.width; height: 56
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: height / 2; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         ToolButton {
                             id: home
                             x: 10; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36
@@ -924,9 +925,9 @@ PanelWindow {
                         y: capsule.height + 8
                         width: parent.width
                         height: body.height + filterBar.height + 2 * pad
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: Metrics.attachedRadius; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         Behavior on height { enabled: window.settled; PentadEffectsAnimation { speed: 'default' } }
                         Flickable {
                             id: filterBar
@@ -1561,7 +1562,7 @@ PanelWindow {
                             x: body.x + ((list.visible ? list.width : body.width) - width) / 2; y: body.y + body.height - height - Metrics.space2 - body.footerHeight
                             extent: height / 2; clipContent: false
                             fill: Theme.tokens.surfaceOverlay
-                            castsShadow: true
+                            castsShadow: true; singlePassShadow: true
                             Row {
                                 id: noticeRow
                                 anchors.centerIn: parent
@@ -1652,9 +1653,9 @@ PanelWindow {
                             .reduce((n, item) => n + (item.ownerId ? 47 : 34), 12))
                         x: Math.max(8, Math.min(root.width - width - 8, at.x))
                         y: Math.max(8, Math.min(root.height - height - 8, at.y))
-                        fill: window.glassFill
+                        fill: window.surfaceFill
                         extent: Metrics.radiusLarge; clipContent: false
-                        castsShadow: true
+                        castsShadow: true; singlePassShadow: true
                         // Grows out of the point it was opened at.
                         property real pop: menuLayer.visible ? 1 : 0
                         Behavior on pop { PentadSpatialAnimation { speed: 'fast' } }
