@@ -62,6 +62,12 @@ Column {
         role: "caption"
         text: root.t("Rules apply to new app launches from Pentad. Quit the app before switching routes.")
     }
+    PentadButton {
+        text: root.t("Manage launch profiles")
+        variant: "quiet"
+        requestedEnabled: !!root.services.settings
+        onClicked: root.services.settings.openField("system", "launchProfiles")
+    }
     SettingsRow {
         width: root.width
         label: root.t("Application")

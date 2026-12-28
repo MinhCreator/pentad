@@ -148,3 +148,9 @@ Dictionaries are compressed inside the shell bundle; only selected languages are
 
 
 On Sway, MangoWC and Niri, the visible desktop may remain mapped while a compositor reconnects. That retained view cannot authorize a window action: the adapter requires a complete current-generation snapshot and checks the window instance again when its queued command is sent. To exercise interrupted subscriptions, recycled IDs and same-turn model updates without a live desktop, run `python3 tests/tooling/workspace_activation_qt.py` with PySide6 installed.
+
+### Contributed result actions
+
+An app or indexed file can have secondary actions without changing what Enter does. The selected or hovered result shows up to two compact actions (one on narrow rows); the **More actions** menu lists all of them and scrolls on small screens. In the home tiles use right-click, Tab or Ctrl+K. Installed extensions show their owner and which selected value they receive. Unavailable, disabled and unapproved actions are omitted.
+
+The experimental **Open with…** picker is a native contribution. Its reserved Ctrl+Shift+Enter opens the picker; it never silently opens the application normally. An extension cannot replace this shortcut or the primary action. Widget and headless manifests contribute to the same `spotlight.result` surface through the extension registry. Listing actions receives only the result kind. Invocation requires an explicit gesture and a current grant. The only possible extra input is the selected app's desktop ID or the selected indexed file's absolute path when declared and granted. No clipboard contents, search query, launcher command or window details are forwarded.

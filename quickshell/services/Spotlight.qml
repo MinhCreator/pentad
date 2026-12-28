@@ -3,6 +3,7 @@ import QtQml
 import Quickshell
 import Quickshell.Io
 import '../logic/spotlight-apps.mjs' as Apps
+import '../logic/launch-profile-view.mjs' as LaunchProfiles
 import '../logic/window-activation.mjs' as Activation
 import '../logic/spotlight-providers.mjs' as Search
 import '../logic/spotlight-intent.mjs' as Intent
@@ -196,9 +197,37 @@ QtObject {
         layouts: emojiLayouts,
         displayLocale: services.config.documents.interface.language || Qt.locale().name
     })
-    readonly property var actions: [ ...(!pending && selectedResult ? [
+    readonly property var launchLinks: services.networkSettings?.links || null
+    readonly property bool launchProfilesEnabled: !services.preview && !services.safeMode
+        && launchLinks?.routes?.ok === true && launchLinks.routes.experimental === true
+    onLaunchProfilesEnabledChanged: if (!launchProfilesEnabled && page === 'launch-profiles') back()
+    property string launchApp: ''
+    property var launchRevision: null
+    property string launchRefresh: ''
+    readonly property bool launchProfilesLoading: launchRefresh !== ''
+    onPageChanged: if (page !== 'launch-profiles') launchRefresh = ''
+    property Connections launchRefreshConnection: Connections {
+        target: root.launchLinks
+        ignoreUnknownSignals: true
+        function onSavingChanged() {
+            if (!root.launchLinks?.saving && root.launchRefresh) Qt.callLater(root.finishLaunchRefresh);
+        }
+    }
+    readonly property var launchRows: launchProfilesEnabled && !launchProfilesLoading && selectedResult?.id === launchApp
+        ? LaunchProfiles.profileRows(launchLinks.routes, tr, {
+            appsOnly: true, running: matchesFor(selectedResult, openWindows).length > 0
+                || matchesFor(selectedResult, openWindows, true).length > 0,
+            separateBrowser: launchLinks.browserSupported?.(selectedResult.actions[0].data.desktopId) === true
+        }) : []
+    readonly property SpotlightContributions contributions: SpotlightContributions { host: root; services: root.services }
+    // A displayed menu is a snapshot: a refresh must not silently retarget pointer or keyboard activation.
+    property var openMenuRows: []
+    property string openMenuTarget: ''
+    readonly property var actions: page === 'actions' ? openMenuRows : resultActions
+    readonly property var resultActions: [ ...(!pending && selectedResult ? [
         { id: 'primary', label: primaryLabel(selectedResult), shortcut: 'Enter' },
         ...(appWindowFor(selectedResult) ? [{ id: 'new-window', label: tr('Open new window'), shortcut: 'Shift+Enter' }] : []),
+        ...contributions.rowsFor(selectedResult),
         ...(selectedResult.category === 'app' ? [{ id: 'pin', label: history.pinned.includes(selectedResult.id)
             ? tr('Unpin') : tr('Pin'), shortcut: 'Ctrl+Shift+P' }] : []),
         ...(selectedResult.category === 'clipboard' ? [
@@ -238,6 +267,7 @@ QtObject {
     onCatalogChanged: if (visible) queryTimer.restart()
     onSelectedIndexChanged: session.selected = selectedIndex
     onSelectedResultChanged: {
+        if (page === 'launch-profiles' && selectedResult?.id !== launchApp || page === 'actions' && selectedResult?.id !== openMenuTarget) back();
         const id = imageId(selectedResult), textId = clipTextId(selectedResult);
         selectionImage = id ? imageCache.get(id) || '' : '';
         selectionText = textId ? textCache.get(textId) || null : null;
@@ -701,6 +731,10 @@ QtObject {
     }
     function move(delta) {
         if (page === 'details') return;
+        if (page === 'launch-profiles') {
+            actionIndex = Math.max(0, Math.min(launchRows.length, actionIndex + delta));
+            return;
+        }
         if (page === 'actions' && actions.length) actionIndex = (actionIndex + delta + actions.length) % actions.length;
         else if (!pending) { moveDirection = delta < 0 ? -1 : 1; session.move(delta); selectedIndex = session.selected; }
     }
@@ -709,10 +743,104 @@ QtObject {
         if (!choosingWindowsFor) return false;
         choosingWindowsFor = null; search(); return true;
     }
+    function showLaunchProfiles() {
+        if (!visible || pending || !launchProfilesEnabled || selectedResult?.category !== 'app' || choosingWindowsFor) return false;
+        launchApp = selectedResult.id;
+        launchRevision = launchLinks.routes.revision;
+        page = 'launch-profiles'; actionIndex = 0; error = ''; status = '';
+        refreshLaunchProfiles();
+        return true;
+    }
+    // Read only when the picker is opened, not on normal Spotlight opens or every keystroke.
+    // Wait for any configuration write already in flight before issuing the fresh read.
+    function refreshLaunchProfiles() {
+        if (page !== 'launch-profiles' || !launchLinks || !launchProfilesEnabled) return;
+        if (launchLinks.saving) { launchRefresh = 'waiting'; return; }
+        launchRefresh = 'reading';
+        launchLinks.load();
+        if (!launchLinks.saving) finishLaunchRefresh();
+    }
+    function finishLaunchRefresh() {
+        if (page !== 'launch-profiles' || !launchRefresh || launchLinks?.saving) return;
+        if (launchRefresh === 'waiting') { refreshLaunchProfiles(); return; }
+        launchRefresh = '';
+        if (!launchProfilesEnabled) { back(); return; }
+        launchRevision = launchLinks.routes.revision;
+        actionIndex = 0;
+    }
+    function chooseLaunchProfile(profileId) {
+        if (page !== 'launch-profiles' || launchProfilesLoading || pending || !launchProfilesEnabled || selectedResult?.id !== launchApp) return false;
+        const row = launchRows.find(item => item.id === profileId);
+        if (!row?.ready || launchRevision !== launchLinks.routes.revision) {
+            error = launchRevision !== launchLinks.routes.revision ? tr('Profile changed. Open the menu again.')
+                : row?.detail || tr('Launch profile unavailable.');
+            return false;
+        }
+        const result = selectedResult, id = result.actions[0].data.desktopId, revision = launchRevision;
+        const freshBrowser = row.freshBrowser === true;
+        if (freshBrowser && launchLinks.browserSupported?.(id) !== true) {
+            error = tr('A separate browser profile is unavailable for this app.');
+            return false;
+        }
+        const live = currentWindows();
+        if (!freshBrowser && ((!live && services.compositor?.capabilities?.desktop)
+                || matchesFor(result, live).length || matchesFor(result, live, true).length)) {
+            error = !live ? tr('Window list unavailable') : tr('Quit this app before changing its launch profile.');
+            return false;
+        }
+        return handOff(() => {
+            const fresh = currentWindows();
+            if (freshBrowser && launchLinks.browserSupported?.(id) !== true) {
+                services.notifications?.reportAppRouteProblem('browser-unavailable', true);
+                return;
+            }
+            if (!freshBrowser && ((!fresh && services.compositor?.capabilities?.desktop) || matchesFor(result, fresh).length
+                    || matchesFor(result, fresh, true).length)) {
+                services.notifications?.reportAppRouteProblem(!fresh ? 'process-list-unavailable' : 'app-running', true);
+                return;
+            }
+            // Never execute the ordinary app launcher on this path, even if a stale profile
+            // was removed or the helper fails. The backend checks the saved profile revision.
+            launchLinks.launch(id, reply => {
+                if (reply.ok && !reply.standard) remember(result);
+                else {
+                    if (['profile-stale','profile-missing','experimental-disabled'].includes(reply.reason)) launchLinks.load();
+                    services.notifications?.reportAppRouteProblem(reply.reason, true);
+                    reportFailure(reply);
+                }
+            }, profileId, revision, freshBrowser);
+        });
+    }
+    function launchProfileSettings() {
+        if (page !== 'launch-profiles' || !services.settings) return false;
+        return handOff(() => services.settings.openField('system', 'launchProfiles'));
+    }
     function showActions() {
         if (page !== 'actions' && !actions.length) return;
-        page = page === 'actions' ? 'results' : 'actions'; actionIndex = 0;
+        if (page === 'actions') { back(); return; }
+        openMenuTarget = selectedResult.id;
+        openMenuRows = resultActions.slice();
+        page = 'actions'; actionIndex = 0;
     }
+    function armMenuAction(row) {
+        if (!visible || pending || page !== 'actions' || !row || openMenuTarget !== selectedResult?.id) return null;
+        if (row.stamp) {
+            const receipt = contributions.arm(row, selectedIndex, false);
+            return receipt ? { contribution: receipt } : null;
+        }
+        return openMenuRows.some(item => item.id === row.id) ? { id: row.id, target: openMenuTarget, token: session.token() } : null;
+    }
+    function invokeMenuAction(choice) {
+        if (!choice || !visible || pending || page !== 'actions') return false;
+        if (choice.contribution) return contributions.invoke(choice.contribution);
+        if (!session.current(choice.token) || choice.target !== selectedResult?.id
+                || !resultActions.some(row => row.id === choice.id)) return false;
+        return runAction(choice.id);
+    }
+    function chooseMenuAction(row) { return invokeMenuAction(armMenuAction(row)); }
+    // Avoid reordering the menu beneath a held pointer or a keyboard selection.
+    onResultActionsChanged: if (page === 'actions' && (pending
+        || JSON.stringify(resultActions) !== JSON.stringify(openMenuRows))) back()
     function showDetails() {
         if (!selectedResult || pending) return;
         if (page === 'details') { back(); return; }
@@ -800,8 +928,8 @@ QtObject {
         else if (id === 'paste') activate(selectedIndex, false, false, false, true);
         else if (id === 'reveal') activate(selectedIndex, false, false, true);
         else if (id === 'new-window') activate(selectedIndex, false, false, false, undefined, true);
-        else if (id.startsWith('source-')) runResult(selectedResult, Number(id.slice(7)));
-        else activate(selectedIndex, id === 'delete');
+        else if (typeof id === 'string' && /^source-[1-9][0-9]*$/.test(id)) runResult(selectedResult, Number(id.slice(7)));
+        else if (id === 'primary' || id === 'delete') activate(selectedIndex, id === 'delete');
     }
     function launchCommand(argv, done) {
         const component = Qt.createComponent('SpotlightCommand.qml');

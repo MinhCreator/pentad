@@ -18,12 +18,37 @@
     "settingsFields": { "type": "array", "items": { "$ref": "#/definitions/field" } },
     "tool": { "$ref": "#/definitions/tool" },
     "spotlight": { "$ref": "#/definitions/spotlight" },
+    "kind": { "not": { "const": "extension" } },
+    "contributes": { "$ref": "#/definitions/contributes" },
     "requires": { "$ref": "#/definitions/requires" },
     "capabilities": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" } },
     "credentials": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^secret://[A-Za-z0-9._/-]+$" } }
   },
+  "allOf": [{"if":{"required":["contributes"]},"then":{"properties":{
+    "kind":{"const":"widget"},"name":{"$ref":"#/definitions/extensionLabel"},
+    "id":{"maxLength":100,"pattern":"^(?!pentad(?:\\.|$)|constructor$)"},"version":{"maxLength":80}
+  }}}],
   "additionalProperties": true,
   "definitions": {
+    "extensionLabel": { "type":"string", "minLength":1, "maxLength":64, "pattern":"^(?!\\s)(?!.*\\s$)[^<>\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$" },
+    "extensionSymbol": { "type":"string", "pattern":"^(?!constructor$)[a-z][a-z0-9-]{0,47}$" },
+    "contributes": {
+      "type":"object", "additionalProperties":false, "required":["apiVersion","worker"],
+      "anyOf":[{"required":["background"]},{"required":["hooks"],"properties":{"hooks":{"required":["spotlight.result"],"properties":{"spotlight.result":{"minItems":1}}}}}],
+      "properties":{
+        "apiVersion":{"const":1},
+        "worker":{"type":"string","maxLength":100,"pattern":"^[A-Za-z0-9_][A-Za-z0-9_-]*\\.py$"},
+        "hooks":{"type":"object","additionalProperties":false,"properties":{"spotlight.result":{"type":"array","maxItems":8,"items":{"$ref":"#/definitions/resultAction"}}}},
+        "background":{"type":"object","additionalProperties":false,"required":["title","intervalSeconds"],"properties":{"title":{"$ref":"#/definitions/extensionLabel"},"intervalSeconds":{"type":"integer","minimum":60,"maximum":86400}}}
+      }
+    },
+    "resultAction": {"type":"object","additionalProperties":false,"required":["id","title","kinds"],
+      "properties":{"id":{"$ref":"#/definitions/extensionSymbol"},"title":{"$ref":"#/definitions/extensionLabel"},"icon":{"$ref":"#/definitions/extensionSymbol"},
+      "kinds":{"type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"enum":["app","file"]}},
+      "fields":{"type":"array","maxItems":1,"items":{"enum":["desktopId","path"]}}},
+      "allOf":[{"if":{"required":["fields"],"properties":{"fields":{"contains":{"const":"desktopId"}}}},"then":{"properties":{"kinds":{"const":["app"]}}}},
+               {"if":{"required":["fields"],"properties":{"fields":{"contains":{"const":"path"}}}},"then":{"properties":{"kinds":{"const":["file"]}}}}]
+    },
     "requires": {
       "type": "array", "minItems": 1, "maxItems": 16,
       "items": {

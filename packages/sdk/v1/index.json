@@ -4,6 +4,7 @@
   "developerRuntime": "Node.js 20+ (optional, local only)",
   "contracts": [
     {"id":"widget-api","version":1,"schema":"packages/widget-api/v1/manifest.schema.json","types":"packages/widget-api/v1/contracts.d.ts","reference":"packages/widget-api/v1/README.md","example":"packages/widget-api/v1/examples/greeting","trust":"reviewed executable code; unsandboxed"},
+    {"id":"extension","version":1,"schema":"packages/widget-api/v1/extension.schema.json","types":"packages/widget-api/v1/contracts.d.ts","reference":"docs/development/create-an-extension.md","example":"packages/widget-api/v1/examples/extension","trust":"reviewed local worker; separate opt-in per feature, not a sandbox"},
     {"id":"studio-card","version":1,"schema":"packages/studio/v1/card.schema.json","reference":"packages/studio/v1/README.md","example":"packages/studio/v1/starter.json","trust":"declarative local visual data only"},
     {"id":"desktop-setup","version":1,"schema":"packages/desktop/v1/desktop.schema.json","reference":"packages/desktop/v1/README.md","trust":"portable appearance and placement data only"},
     {"id":"catalog","version":1,"schema":"packages/catalog/v1/catalog.schema.json","reference":"packages/catalog/v1/README.md","trust":"pinned reviewed commit; install separately with consent"}

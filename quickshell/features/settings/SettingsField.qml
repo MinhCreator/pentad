@@ -349,6 +349,7 @@ SettingsRow {
                 : field.item.panel === "game-art" ? gameArtComponent
                 : field.item.panel === "game-profiles" ? gameProfilesComponent
                 : field.item.panel === "game-adapters" ? gameAdaptersComponent
+                : field.item.panel === "launch-profiles" ? launchProfilesComponent
                 : field.item.panel === "drag-motion" ? dragMotionComponent
                 : field.item.panel === "firewall" ? firewallComponent
                 : field.item.panel === "zram" ? zramComponent
@@ -361,6 +362,7 @@ SettingsRow {
                 : field.item.panel === "displays" ? displaysComponent
                 : field.item.panel === "calendars" ? calendarsComponent
                 : field.item.panel === "widget-sources" ? widgetSourcesComponent
+                : field.item.panel === "extensions" ? extensionsComponent
                 : field.item.panel === "catalog" ? catalogComponent
                 : field.item.panel === "layout-studio" ? layoutStudioComponent
                 : field.item.panel === "studio-cards" ? studioCardsComponent
@@ -382,6 +384,10 @@ SettingsRow {
         }
     }
     Component {
+        id: launchProfilesComponent
+        SettingsLaunchProfiles { services: field.services }
+    }
+    Component {
         id: idlePanelComponent
         SettingsIdlePanel { services: field.services }
     }
@@ -395,6 +401,10 @@ SettingsRow {
             services: field.services
             panel: field.item.panel
         }
+    }
+    Component {
+        id: extensionsComponent
+        SettingsExtensions { services: field.services }
     }
     Component {
         id: catalogComponent
