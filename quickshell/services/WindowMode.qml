@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQml
+import Quickshell
 import Quickshell.Io
 import "../logic/window-mode.mjs" as Rules
 
@@ -28,12 +29,33 @@ QtObject {
     // Windows this session lifted out of the layout, to put back when tiling returns.
     property var lifted: []
     property string lastError: ''
+    // The Settings window's title in the current language; Services.qml passes it. The window rule
+    // below floats that window from its first frame, in either mode.
+    property string settingsTitle: ''
+    readonly property var settingsRule: Rules.settingsRuleCommand(Quickshell.appId, root.settingsTitle, !!root.compositor.usingLua)
+    // The Settings rule last sent; '' after a config reload, which drops runtime rules.
+    property string settingsRuleSent: ''
 
     onModeChanged: Qt.callLater(root.sync)
     onReadyChanged: if (ready)
         Qt.callLater(root.sync)
-    Component.onCompleted: if (ready)
-        Qt.callLater(root.sync)
+    Component.onCompleted: {
+        if (ready)
+            Qt.callLater(root.sync);
+        Qt.callLater(root.applySettingsRule);
+    }
+    onSettingsRuleChanged: Qt.callLater(root.applySettingsRule)
+    onEnabledChanged: Qt.callLater(root.applySettingsRule)
+
+    function applySettingsRule() {
+        if (!root.enabled || !root.compositor.hyprland || root.settingsRule.length === 0)
+            return;
+        const key = JSON.stringify(root.settingsRule);
+        if (key === root.settingsRuleSent)
+            return;
+        root.settingsRuleSent = key;
+        root.run([root.settingsRule]);
+    }
 
     function placeSettings(address, screen) {
         if (!enabled || !compositor.hyprland) return false;
@@ -141,8 +163,11 @@ QtObject {
         target: root.compositor
         enabled: root.enabled
         function onRawEvent(event) {
-            if (event && event.name === 'configreloaded')
+            if (event && event.name === 'configreloaded') {
+                root.settingsRuleSent = '';
                 Qt.callLater(root.applyRule);
+                Qt.callLater(root.applySettingsRule);
+            }
         }
     }
 

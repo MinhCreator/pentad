@@ -81,3 +81,28 @@ export function settingsPlacement(address, screen, usingLua) {
   return [command.slice(2).join(' '), 'resizewindowpixel exact ' + box.width + ' ' + box.height + ',' + selector,
     'movewindowpixel exact ' + box.x + ' ' + box.y + ',' + selector];
 }
+
+// The rule that makes Pentad's own Settings window float from its first frame. Without it Hyprland
+// tiles the window when it maps, so every other window on the workspace moves aside, and moves back
+// when Settings closes; the placement above only lifts it afterwards. A Lua config names the rule,
+// so applying it again replaces it.
+export const SETTINGS_RULE_NAME = 'pentad-settings-window';
+
+// An anchored pattern for an exact app id or title. Characters a regex, hyprlang or a Lua string
+// would read specially match any one character instead, so the rule can never break or widen
+// beyond a value of the same length.
+function exactPattern(text) {
+  const value = String(text || '');
+  if (!value || value.length > 200) return '';
+  return '^(' + value.replace(/[\u0000-\u001f\\^$.|?*+()[\]{}#,;"'=]/g, '.') + ')$';
+}
+
+export function settingsRuleCommand(appId, title, usingLua) {
+  const app = exactPattern(appId);
+  const name = exactPattern(title);
+  if (!app || !name) return [];
+  if (usingLua)
+    return ['hyprctl', 'eval', 'hl.window_rule({ name = "' + SETTINGS_RULE_NAME + '", match = { class = "' + app
+      + '", title = "' + name + '" }, float = true })'];
+  return ['hyprctl', 'keyword', 'windowrule', 'match:class ' + app + ', match:title ' + name + ', float on'];
+}
