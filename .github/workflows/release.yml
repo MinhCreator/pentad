@@ -169,7 +169,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pacman-packages
-          path: site/x86_64/*.pkg.tar.zst*
+          # Capture has its own release. It is published to [pentad] with the
+          # pinned asset in the repository; do not attach it to a Shell tag.
+          path: |
+            site/x86_64/pentad-${{ needs.version.outputs.version }}-*.pkg.tar.zst*
+            site/x86_64/pentad-quickshell-*.pkg.tar.zst*
 
   pages:
     needs: [version, pacman]
