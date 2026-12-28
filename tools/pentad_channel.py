@@ -185,7 +185,7 @@ def build(commit: str, subject: str, log) -> Path:
     try:
         runtime = work / "runtime"
         run(["node", "scripts/build-quickshell.mjs", "--output", str(runtime)], log, cwd=source, timeout=BUILD_TIMEOUT)
-        # pentad-find is optional: without cargo, Spotlight falls back to plocate or fd, as in any install.
+        # Native helpers are optional: Spotlight and Game Hub both have fallback readers.
         env = dict(os.environ, CARGO_TARGET_DIR=str(dev_dir() / "cargo-target"))
         run(["sh", "scripts/build-native.sh", str(runtime / "helpers")], log, cwd=source, timeout=BUILD_TIMEOUT, env=env)
         repo, branch = repo_settings()

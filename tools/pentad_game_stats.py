@@ -15,9 +15,12 @@
 The 1 % low is the frame rate of the 99th percentile frame time: the slowest frames, the ones felt
 as stutter. Nothing is changed outside Pentad's own frame log folder.
 """
+from contextlib import ExitStack, contextmanager
 import json
+import math
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -33,6 +36,9 @@ CPU_SENSORS = (('k10temp', ('tctl', 'tdie')), ('zenpower', ('tdie', 'tctl')), ('
                ('cpu_thermal', ()), ('acpitz', ()))
 KEEP_SECONDS = 7 * 24 * 3600
 MAX_LOG_BYTES = 256 * 1024 * 1024
+FRAME_HELPER = Path(__file__).resolve().with_name('pentad-frame-stats')
+NATIVE_MIN_BYTES = 1024 * 1024
+NATIVE_MAX_LOGS = 64
 
 
 def read(path):
@@ -158,9 +164,62 @@ def stats(times):
     return dict(fps=round(1000 / mean), low1=round(1000 / slow), samples=len(times))
 
 
+@contextmanager
+def frame_stream(path):
+    # Match ordinary read access, but do not get stuck on a FIFO if a log changes
+    # between selection and open. Keep the regular file pinned until this read ends.
+    def opener(name, flags):
+        return os.open(name, flags | os.O_NONBLOCK)
+
+    with open(path, errors='replace', opener=opener) as stream:
+        info = os.fstat(stream.fileno())
+        yield stream if stat.S_ISREG(info.st_mode) and info.st_size <= MAX_LOG_BYTES else None
+
+
+def native_stats(logs):
+    """Optional v1 accelerator. Only read-only file descriptors go into the subprocess.
+
+    Return None to use the original parser (also for uncommon text formats). Never
+    re-discover logs, remove files, execute programs on PATH or change caller privileges.
+    """
+    try:
+        with ExitStack() as stack:
+            descriptors = []
+            for log in logs:
+                try:
+                    stream = stack.enter_context(frame_stream(log))
+                except OSError:
+                    # In particular, sequential fallback can still work under a low FD limit.
+                    return None
+                if stream is not None:
+                    descriptors.append(stream.fileno())
+            result = subprocess.run([FRAME_HELPER, '--summary-v1', *map(str, descriptors)],
+                                    pass_fds=descriptors, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=15)
+        if result.returncode or len(result.stdout) > 256:
+            return None
+        version, count, straight, corrected, slow = result.stdout.split()
+        count = int(count)
+        if version != b'1' or not 0 <= count <= 8 * 1024 * 1024:
+            return None
+        if count < 10:
+            return {}
+        straight, corrected, slow = map(float, (straight, corrected, slow))
+        if not (0 < slow < 2000 and 0 < straight < math.inf and 0 < corrected < math.inf):
+            return None
+        # Python versions differ in how sum(float) accumulates. If that difference
+        # actually changes the displayed FPS, use the reference on this interpreter.
+        fps = round(1000 / (straight / count))
+        if fps != round(1000 / (corrected / count)):
+            return None
+        return dict(fps=fps, low1=round(1000 / slow), samples=count)
+    except (OSError, ValueError, ArithmeticError, subprocess.SubprocessError):
+        return None
+
+
 def frames(since, folder=FRAMES, now=None):
     now = time.time() if now is None else now
-    times = []
+    selected, size = [], 0
     try:
         logs = sorted(folder.glob('*.csv'))
     except OSError:
@@ -170,9 +229,21 @@ def frames(since, folder=FRAMES, now=None):
             info = log.stat()
             if info.st_mtime < now - KEEP_SECONDS:
                 log.unlink()
-                continue
-            if info.st_mtime >= since and info.st_size <= MAX_LOG_BYTES:
-                times += frame_times(log.read_text(errors='replace'))
+            elif info.st_mtime >= since and info.st_size <= MAX_LOG_BYTES and stat.S_ISREG(info.st_mode):
+                selected.append(log)
+                size += info.st_size
+        except OSError:
+            continue
+    if size >= NATIVE_MIN_BYTES and len(selected) <= NATIVE_MAX_LOGS and FRAME_HELPER.is_file():
+        result = native_stats(selected)
+        if result is not None:
+            return result
+    times = []
+    for log in selected:
+        try:
+            with frame_stream(log) as stream:
+                if stream is not None:
+                    times += frame_times(stream.read())
         except OSError:
             continue
     return stats(times)

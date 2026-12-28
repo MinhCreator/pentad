@@ -122,15 +122,15 @@ if [ -z "$runtime" ]; then
   fi
 fi
 [ -f "$runtime/shell.qml" ] || fail "Not a Pentad Quickshell runtime: $runtime"
-# Spotlight's live file index is optional: without cargo, Spotlight finds files with plocate or fd.
-if [ ! -x "$runtime/helpers/pentad-find" ] && [ -f "$script_dir/native/pentad-find/Cargo.toml" ]; then
+# Both native helpers are optional; the runtime also has file search and frame-log fallbacks.
+if { [ ! -x "$runtime/helpers/pentad-find" ] || [ ! -x "$runtime/helpers/pentad-frame-stats" ]; } && [ -f "$script_dir/native/pentad-find/Cargo.toml" ]; then
   if command -v cargo >/dev/null 2>&1; then
     mkdir -p "$work/runtime-native"
     cp -R "$runtime/." "$work/runtime-native/"
     runtime=$work/runtime-native
     "$script_dir/scripts/build-native.sh" "$runtime/helpers"
   else
-    printf '%s\n' 'Rust (cargo) is not installed, so Spotlight finds files with plocate or fd instead of its live index.'
+    printf '%s\n' 'Rust (cargo) is not installed; optional native helpers will not be built.'
   fi
 fi
 
