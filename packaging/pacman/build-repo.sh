@@ -14,7 +14,7 @@
 #
 # The result in site/:
 #   site/x86_64/pentad.db, pentad.files (+ .sig)  the repository database, signed
-#   site/x86_64/<package>.pkg.tar.zst (+ .sig)    pentad and pentad-quickshell, signed
+#   site/x86_64/<package>.pkg.tar.zst (+ .sig)    pentad and pentad-quickshell, plus pinned Capture when enabled, signed
 #   site/pentad.asc, site/install.sh, site/index.html  the key, the one-command installer, how to use it
 # Runs as root in an archlinux:base-devel container (the workflows do this). PACMAN_GPG_PRIVATE_KEY holds the
 # armored private signing key; its fingerprint must match packaging/pacman/pentad.asc, so a wrong key never signs
@@ -59,6 +59,9 @@ chmod 755 "$work"  # the unprivileged builder has to reach the build directories
 trap 'rm -rf "$work"' EXIT
 arch=$(sed -n 's/^CARCH="\(.*\)"$/\1/p' /etc/makepkg.conf)
 [ -n "$arch" ] || arch=$(uname -m)
+# shellcheck source=packaging/pacman/capture-pin.sh
+source "$here/capture-pin.sh"
+capture_read_pin "$here/capture.pin" "$arch"
 packages=$work/packages
 mkdir "$packages"
 
@@ -169,8 +172,10 @@ else
   built=1
 fi
 
+capture_stage
+
 if [ -n "$refresh" ] && [ -z "$built" ]; then
-  echo "The published repository is current for Qt $qt."
+  echo "The published repository is current for Qt $qt and the package pins."
   exit 3
 fi
 
@@ -203,7 +208,11 @@ cd - >/dev/null
 
 [ "${PACMAN_UNSIGNED:-}" = 1 ] || cp "$here/pentad.asc" "$site/pentad.asc"
 install -m 644 "$here/install.sh" "$site/install.sh"
+capture_install_html=
+if [ -n "$capture_file" ]; then
+  capture_install_html='<h2>Pentad Capture</h2><p>Capture is available as a separate signed package. After configuring the repository and key above, install it with <code>sudo pacman -Syu pentad-capture</code>. No Pentad shell installation is required.</p>'
+fi
 sed -e "s/@VERSION@/$version/g" -e "s/@QT@/$qt/g" -e "s/@FINGERPRINT@/${fingerprint:-unsigned}/g" \
-  "$here/index.html" > "$site/index.html"
-echo "Built [$repo] $version for $arch with pentad-quickshell for Qt $qt:"
+  -e "s|@CAPTURE@|$capture_install_html|" "$here/index.html" > "$site/index.html"
+echo "Built [$repo] $version for $arch with pentad-quickshell for Qt $qt${capture_file:+ and pinned Capture}:"
 ls -l "$site" "$site/$arch"

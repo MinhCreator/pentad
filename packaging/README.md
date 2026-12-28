@@ -143,3 +143,7 @@ node scripts/package-release.mjs [--output DIRECTORY]
 ```
 
 It writes `pentad-<version>.tar.gz` and a `.sha256` file to `dist/release/` by default. The tarball contains the prebuilt `runtime/`, `scripts/pentad`, `packaging/install.sh`, the README and the licenses, so users install it with `packaging/install.sh` and no build tools. It is reproducible: file times come from the last commit, or from `SOURCE_DATE_EPOCH`. The release workflow attaches it and its checksum to every GitHub release.
+
+## Standalone Capture pin
+
+`[pentad]` can also contain independently released Capture through the disabled-by-default `packaging/pacman/capture.pin`. Both the Shell release and hourly repository refresh stage the same exact reviewed Capture asset before signing the repository. No `latest` Capture lookup, separate signing secret, or automatic user installation is involved. See [the activation procedure](../docs/development/releasing.md#standalone-capture-in-the-signed-repository). The generated repository page exposes the standalone install command only after a pin is enabled and its asset validated.
