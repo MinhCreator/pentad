@@ -378,6 +378,22 @@ export function centreFor(x, y, width, height) {
   return { x: Math.round(fit(x, width)), y: Math.round(fit(y, height)) };
 }
 
+// Hyprland cursorpos and QScreen geometry use layout/logical coordinates, including scale and
+// output rotation. Validate against the screen, never a layer window awaiting its configure.
+export function cursorOnScreen(cursor, screen) {
+  if (!cursor || !screen || ![cursor.x, cursor.y, screen.x, screen.y, screen.width, screen.height].every(Number.isFinite)) return null;
+  const x = cursor.x - screen.x;
+  const y = cursor.y - screen.y;
+  return x >= 0 && y >= 0 && x < screen.width && y < screen.height ? { x: x, y: y } : null;
+}
+
+// A late layer configure may correct the initial clamp, but must never move a ring in use.
+export function placementFor(origin, width, height, interacted) {
+  if (!origin || interacted || width <= 0 || height <= 0) return null;
+  const centre = centreFor(origin.x, origin.y, width, height);
+  return { centre: centre, armed: centre.x === Math.round(origin.x) && centre.y === Math.round(origin.y) };
+}
+
 // Where the name of the chosen piece sits: beside it, away from the centre.
 // `side` is 'left' | 'right' | 'above' | 'below' of the anchor point.
 export function labelPlace(angle, outerRadius) {

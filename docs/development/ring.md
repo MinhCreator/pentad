@@ -18,6 +18,9 @@ the pointer does not have to stop on it. A short press without a move leaves the
 a press beside the pieces, the key again or the middle of the ring close it without running anything. With the
 keyboard, the arrows go round the pieces and Enter runs.
 
+Near a screen edge, the Ring shifts inward to fit. Its centre stays fixed once you move the pointer,
+click, or start selecting with the keyboard.
+
 A piece is one of:
 
 | Kind | Runs |

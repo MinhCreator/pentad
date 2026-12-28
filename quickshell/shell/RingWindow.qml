@@ -26,6 +26,7 @@ PanelWindow {
     property point origin: Qt.point(0, 0)
     property point centre: Qt.point(0, 0)
     property bool placed: false
+    property bool interacted: false
     // The pointer has left the spot the ring opened on. A ring pulled in from an edge does not
     // start under the pointer, so until then the pointer chooses nothing.
     property bool armed: false
@@ -60,14 +61,25 @@ PanelWindow {
             return;
         placeFallback.stop();
         window.origin = Qt.point(x, y);
-        const centre = Ring.centreFor(x, y, window.width, window.height);
-        window.centre = Qt.point(centre.x, centre.y);
-        window.armed = centre.x === Math.round(x) && centre.y === Math.round(y);
         window.placed = true;
+        window.reposition();
     }
+    function reposition() {
+        if (!window.placed)
+            return;
+        const placement = Ring.placementFor(window.origin, window.width, window.height, window.interacted);
+        if (!placement)
+            return;
+        window.centre = Qt.point(placement.centre.x, placement.centre.y);
+        window.armed = placement.armed;
+    }
+    onWidthChanged: reposition()
+    onHeightChanged: reposition()
     function point(x, y) {
         if (!window.placed)
             window.place(x, y);
+        if (x !== window.origin.x || y !== window.origin.y)
+            window.interacted = true;
         if (window.fired)
             return;
         if (!window.armed) {
@@ -78,6 +90,7 @@ PanelWindow {
         window.choice = Ring.pick(x - window.centre.x, y - window.centre.y, window.slots, window.choice.group);
     }
     function fire(item) {
+        window.interacted = true;
         if (window.fired)
             return;
         window.fired = { slot: window.choice.slot, sub: window.choice.sub };
@@ -86,6 +99,8 @@ PanelWindow {
     }
     // The key or button went up.
     function letGo() {
+        if (window.placed)
+            window.interacted = true;
         const item = Ring.chosen(window.choice, window.slots);
         if (item) {
             window.fire(item);
@@ -100,6 +115,9 @@ PanelWindow {
     }
     // Keyboard: arrows go round the pieces and into a group, Enter runs.
     function step(by) {
+        if (!window.placed)
+            window.place(window.width / 2, window.height / 2);
+        window.interacted = true;
         const filled = [];
         for (let i = 0; i < window.slots.length; i++)
             if (window.slots[i])
@@ -117,6 +135,9 @@ PanelWindow {
         window.ring.held = false;
     }
     function enter() {
+        if (!window.placed)
+            window.place(window.width / 2, window.height / 2);
+        window.interacted = true;
         const item = Ring.chosen(window.choice, window.slots);
         if (item)
             window.fire(item);
@@ -168,13 +189,9 @@ PanelWindow {
                     return;
                 }
                 cursorSocket.connected = false;
-                if (!decoded || !Number.isFinite(decoded.x) || !Number.isFinite(decoded.y) || !window.screen)
-                    return;
-                // The compositor answers in the layout's coordinates; the window starts at its screen's corner.
-                const x = decoded.x - window.screen.x;
-                const y = decoded.y - window.screen.y;
-                if (x >= 0 && y >= 0 && x <= window.width && y <= window.height)
-                    window.place(x, y);
+                const local = Ring.cursorOnScreen(decoded, window.screen);
+                if (local)
+                    window.place(local.x, local.y);
             }
         }
     }
@@ -187,6 +204,11 @@ PanelWindow {
         onEntered: window.point(mouseX, mouseY)
         onPositionChanged: function (mouse) {
             window.point(mouse.x, mouse.y);
+        }
+        onPressed: function (mouse) {
+            if (!window.placed)
+                window.place(mouse.x, mouse.y);
+            window.interacted = true;
         }
         onClicked: function (mouse) {
             if (mouse.button !== Qt.LeftButton) {

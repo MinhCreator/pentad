@@ -1,13 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as Ring from '../../quickshell/logic/ring.mjs';
 import {
   SLOTS, MAX_GROUP, GEOMETRY, ICONS, DEFAULT_SLOTS, defaults, parseRing, slotsOf, withSlot, withChild, blank, complete,
-  ringActions, describe, slotAngle, subAngle, slotPath, subPath, pick, placeAt, chosen, centreFor, labelPlace, sendKeys,
+  ringActions, describe, slotAngle, subAngle, slotPath, subPath, pick, placeAt, chosen, centreFor, cursorOnScreen, placementFor, labelPlace, sendKeys,
 } from '../../quickshell/logic/ring.mjs';
 import { ACTIONS } from '../../quickshell/logic/hotkeys.mjs';
 import { parseDocument } from '../../quickshell/logic/config.mjs';
 
 const at = (angle, radius) => [radius * Math.cos(angle), radius * Math.sin(angle)];
+
+test('cursor replies use the target screen logical geometry, before the layer is configured', () => {
+  for (const screen of [
+    { x: 0, y: 0, width: 1920, height: 1080 },
+    { x: -2560, y: -200, width: 2560, height: 1440 },
+    // 3840x2160 at scale 2, and a rotated 2560x1440 output at scale 1.25.
+    { x: 1920, y: 0, width: 1920, height: 1080, scale: 2 },
+    { x: 3840, y: -400, width: 1152, height: 2048, scale: 1.25, transform: 1 },
+  ]) {
+    assert.deepEqual(cursorOnScreen({ x: screen.x + 900, y: screen.y + 700 }, screen), { x: 900, y: 700 });
+    assert.deepEqual(cursorOnScreen({ x: screen.x, y: screen.y }, screen), { x: 0, y: 0 });
+    for (const [x, y] of [[-1, 100], [100, -1], [screen.width, 100], [100, screen.height]])
+      assert.equal(cursorOnScreen({ x: screen.x + x, y: screen.y + y }, screen), null);
+  }
+  assert.equal(cursorOnScreen({ x: NaN, y: 0 }, { x: 0, y: 0, width: 1920, height: 1080 }), null);
+  assert.equal(cursorOnScreen({ x: 0, y: 0 }, null), null);
+});
+
+test('a late layer resize corrects placement until the person starts using the ring', () => {
+  const origin = { x: 450, y: 450 };
+  assert.deepEqual(placementFor(origin, 500, 500, false), { centre: { x: 316, y: 316 }, armed: false });
+  assert.deepEqual(placementFor(origin, 1920, 500, false), { centre: { x: 450, y: 316 }, armed: false });
+  assert.deepEqual(placementFor(origin, 1920, 1080, false), { centre: origin, armed: true });
+  assert.equal(placementFor(origin, 1920, 1080, true), null);
+  assert.equal(placementFor(null, 1920, 1080, false), null);
+  assert.equal(placementFor(origin, 0, 1080, false), null);
+});
+
+test('RingWindow handles delayed width and height changes and freezes after pointer or keyboard use', () => {
+  const source = readFileSync(new URL('../../quickshell/shell/RingWindow.qml', import.meta.url), 'utf8');
+  function fixture() {
+    const window = { width: 500, height: 500, placed: false, interacted: false, fired: null,
+      slots: DEFAULT_SLOTS, choice: { slot: -1, sub: -1, group: -1 }, ring: { held: true } };
+    const context = vm.createContext({ window, Ring, Qt: { point: (x, y) => ({ x, y }) }, placeFallback: { stop() {} } });
+    for (const match of source.matchAll(/^    function (\w+)\(([^\n]*)\) \{(.*?)^    \}/gms)) {
+      window[match[1]] = vm.runInContext(`(function(${match[2]}) {${match[3]}})`, context);
+      context[match[1]] = window[match[1]];
+    }
+    const pressed = source.match(/onPressed: function \(mouse\) \{(.*?)^        \}/ms);
+    window.press = vm.runInContext(`(function(mouse) {${pressed ? pressed[1] : ''}})`, context);
+    function resize(dimension, value) {
+      window[dimension] = value;
+      const handler = source.match(new RegExp(`on${dimension[0].toUpperCase() + dimension.slice(1)}Changed: ([^\\n]+)`));
+      if (handler) vm.runInContext(handler[1], context, { timeout: 1000 });
+    }
+    return { window, resize };
+  }
+  for (const use of [window => window.point(460, 450), window => window.press({ x: 450, y: 450 }),
+    window => window.step(1), window => window.enter()]) {
+    const { window, resize } = fixture();
+    window.place(450, 450);
+    assert.deepEqual(window.centre, { x: 316, y: 316 });
+    resize('width', 1920);
+    resize('height', 1080);
+    assert.deepEqual(window.centre, { x: 450, y: 450 });
+    use(window);
+    resize('width', 500);
+    resize('height', 500);
+    assert.deepEqual(window.centre, { x: 450, y: 450 });
+  }
+  const { window, resize } = fixture();
+  window.step(1); // A key can beat the socket reply and the fallback timer too.
+  assert.equal(window.placed, true);
+  assert.deepEqual(window.centre, { x: 250, y: 250 });
+  resize('width', 1920);
+  window.place(900, 600);
+  assert.deepEqual(window.centre, { x: 250, y: 250 });
+});
 
 test('the ring Pentad ships holds only actions the registry has, and never itself', () => {
   const ids = ACTIONS.map(item => item.id);
