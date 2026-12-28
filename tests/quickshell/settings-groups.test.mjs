@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupedItems } from '../../quickshell/logic/settings-groups.mjs';
+import { groupedItems, sectionGrid, sectionRows } from '../../quickshell/logic/settings-groups.mjs';
 import { pages } from '../../quickshell/logic/settings-catalog.mjs';
 
 const sw = (key, chipGroup) => ({ key, control: 'toggle', chipGroup });
@@ -41,4 +41,36 @@ test('the catalog bands the light hours and the quiet hours', () => {
   const bands = pages.flatMap(page => page.sections).map(section => groupedItems(section.items))
     .flat().filter(item => item.control === 'dayBand');
   assert.deepEqual(bands.map(band => band.items.map(item => item.key)), [['lightFrom', 'darkFrom'], ['focusFrom', 'focusTo']]);
+});
+
+test('settings cards use all available columns without reordering or splitting galleries', () => {
+  const ordinary = Array.from({ length: 5 }, (_, id) => ({ id, items: [sw('toggle')] }));
+  const gallery = { id: 'gallery', items: [{ control: 'wallpapers' }] };
+  const sections = ordinary.concat([gallery, ...ordinary]);
+  assert.deepEqual(sectionRows([], 2), []);
+  for (const columns of [1, 2, 3, 5]) {
+    const rows = sectionRows(sections, columns);
+    assert.deepEqual(rows.flat(), sections);
+    assert.equal(rows[0].length, columns);
+    assert.deepEqual(rows.find(row => row.includes(gallery)), [gallery]);
+    assert.ok(rows.every(row => row.length > 0 && row.length <= columns));
+  }
+  for (const page of pages) assert.deepEqual(sectionRows(page.sections, 3).flat(), page.sections);
+});
+
+test('resizing changes spans in place and keeps each row full', () => {
+  const cards = Array.from({ length: 5 }, () => ({ items: [sw('toggle')] }));
+  assert.deepEqual(sectionGrid([], 2), { tracks: 1, spans: [] });
+  assert.deepEqual(sectionGrid(cards, 3), { tracks: 6, spans: [2, 2, 2, 3, 3] });
+  for (const page of pages) {
+    for (const columns of [1, 2, 3, 4, 6]) {
+      const { tracks, spans } = sectionGrid(page.sections, columns);
+      assert.equal(spans.length, page.sections.length);
+      for (const row of sectionRows(page.sections, columns)) {
+        const widths = spans.splice(0, row.length);
+        assert.ok(widths.every(width => Number.isInteger(width) && width > 0));
+        assert.equal(widths.reduce((sum, width) => sum + width, 0), tracks);
+      }
+    }
+  }
 });

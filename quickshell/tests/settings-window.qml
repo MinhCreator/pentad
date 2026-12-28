@@ -630,6 +630,29 @@ ShellRoot {
                 // Appearance: swatches commit the accent, the font row is a picker.
                 controller.openPage("appearance");
                 wait(200);
+                const look = root.findNamed(page, "settings-look-preview");
+                const transparencyField = root.findNamed(page, "settings-field-windowTransparency");
+                root.check("appearance-live-preview-and-slider", !!look && look.visible && !!transparencyField);
+                // Exercise the same relayout as the compositor's initial tile-to-float resize.
+                const narrowColumns = page.columns;
+                page.width = 4 * Metrics.settingsColumnMin;
+                wait(80);
+                root.check("resize-keeps-settings-fields", page.columns > narrowColumns && !!transparencyField
+                    && root.findNamed(page, "settings-field-windowTransparency") === transparencyField);
+                page.width = Qt.binding(function() { return page.parent.width - page.x; });
+                wait(80);
+                root.check("resize-back-keeps-settings-fields", page.columns === narrowColumns && !!transparencyField
+                    && root.findNamed(page, "settings-field-windowTransparency") === transparencyField);
+                const beforePreview = root.saves.length;
+                controller.transparencyPreview = 55;
+                wait(20);
+                root.check("preview-before-save", !!look && Math.abs(look.alpha - 0.45) < 0.001 && root.saves.length === beforePreview);
+                controller.transparencyPreview = -1;
+                const sampleTop = look ? look.mapToItem(page, 0, 0).y : -1;
+                root.scrollTo(root.findNamed(page, "settings-field-accent"));
+                wait(50);
+                root.check("preview-stays-while-scrolling", !!look && look.mapToItem(page, 0, 0).y === sampleTop
+                    && look.alpha === 1);
                 const fontCurrent = root.findNamed(page, "fontCurrent");
                 root.check("font-row-is-a-picker-showing-current-family", fontCurrent !== null && fontCurrent.text === "Geist",
                     fontCurrent ? fontCurrent.text : "no picker");
@@ -652,6 +675,7 @@ ShellRoot {
                 // Font family: the picker opens a list of installed families; choosing one saves it.
                 const fontField = fontCurrent ? fontCurrent.parent : null;
                 root.check("font-field-is-a-picker", fontField !== null && typeof fontField.toggle === "function" && fontField.open === false);
+                root.check("font-list-deferred-until-open", !!fontField && fontField.families.length === 0);
                 if (fontField) fontField.toggle();
                 // Let the popup's enter fade finish before touching its content.
                 wait(400);

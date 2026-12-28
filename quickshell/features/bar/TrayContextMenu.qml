@@ -17,7 +17,7 @@ Item {
     // An alias, not a copy: a second list bound across re-ran the level's `entries` as it was built (a binding loop).
     property alias extraEntries: menuLevel.extraEntries
     property string placement: "below"
-    property color fill: Theme.tokens.surface
+    property color fill: Theme.windowFill
     readonly property bool opened: menuLevel.opened
     readonly property alias surface: menuLevel.surface
     readonly property alias rowRepeater: menuLevel.rowRepeater

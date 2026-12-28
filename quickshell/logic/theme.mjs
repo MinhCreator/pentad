@@ -296,6 +296,11 @@ export function contrastProblems(tokens) {
 // How the surfaces attached to the bar move (logic/jelly.mjs holds what each style means).
 export const motionStyles = Object.freeze(["jelly", "smooth"]);
 
+// Spotlight already has a translucent background when the user has no override.
+export function windowAlpha(config, original = 1) {
+  return config.transparentWindows === true ? (100 - config.windowTransparency) / 100 : original;
+}
+
 export function resolveTheme(config) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new TypeError("Theme config must be an object");

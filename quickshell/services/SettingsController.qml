@@ -16,6 +16,9 @@ QtObject {
 
     required property var services
     property bool open: false
+    signal windowRequested()
+    property real transparencyPreview: -1
+    property string accentPreview: ""
     property string pageId: Nav.initialNav(Catalog.pages).pageId
     // A bar tool whose panel the page should open (a search hit inside that panel asks for it).
     property string toolRequest: ""
@@ -220,6 +223,7 @@ QtObject {
         query = nav.query;
         flow = '';
         widgetId = '';
+        if (open) windowRequested();
         open = true;
         return true;
     }
@@ -230,6 +234,8 @@ QtObject {
         widgetId = '';
         peeking = false;
         wallpaperHover = '';
+        transparencyPreview = -1;
+        accentPreview = '';
         open = false;
     }
 
@@ -312,7 +318,8 @@ QtObject {
         const reduced = Logic.reduceCommit(currentState(), item.key, requestId);
         if (!reduced.accepted) return '';
         applyState(reduced.state);
-        pendingCommit = { item: item, value: value, recordUndo: recordUndo, retried: retried === true };
+        pendingCommit = { item: item, value: value, recordUndo: recordUndo, retried: retried === true,
+            preview: checked.name === "theme" || checked.name === "wallpaper" ? checked.document : null };
         pendingChange = recordUndo && item.document !== undefined ? { item: item, previous: previous } : null;
         status = 'saving';
         statusTimer.stop();

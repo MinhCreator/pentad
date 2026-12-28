@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composite, contrastLc, contrastLevels, contrastProblems, contrastRatio, deepenedOn, farTokens, inkOn, layers, lightnessContrast, palettes, paletteChanged, recolorFrame, resolveTheme, seededPalette, withAlpha } from "../../quickshell/logic/theme.mjs";
+import { composite, contrastLc, contrastLevels, contrastProblems, contrastRatio, deepenedOn, farTokens, inkOn, layers, lightnessContrast, palettes, paletteChanged, recolorFrame, resolveTheme, seededPalette, windowAlpha, withAlpha } from "../../quickshell/logic/theme.mjs";
 import { hexToOklch, oklchToHex } from "../../quickshell/logic/oklab.mjs";
 
 const base = { appearance: "dark", accent: "#869677", fontFamily: "Geist", reducedMotion: false };
@@ -232,5 +232,16 @@ test("the game hub's accent ink reaches 4.5:1 where one of the two inks can", ()
   for (const accent of ["#E3851F", "#869677", "#CC3333", "#3366DD", "#DDCC33"]) {
     const tokens = farTokens(resolveTheme({ appearance: "dark", accent, fontFamily: "Geist", reducedMotion: false, palette: "wallpaper" }));
     assert.ok(contrastRatio(tokens.onAccent, tokens.accent) >= 4.3, accent + " " + contrastRatio(tokens.onAccent, tokens.accent));
+  }
+});
+
+test("window transparency overrides only the requested backdrop alpha", () => {
+  assert.equal(windowAlpha(base), 1);
+  assert.equal(windowAlpha({ ...base, transparentWindows: false, windowTransparency: 40 }, 0.9), 0.9);
+  for (const [windowTransparency, alpha] of [[0, 1], [40, 0.6], [80, 0.2]]) {
+    const theme = { ...base, transparentWindows: true, windowTransparency };
+    assert.equal(windowAlpha(theme), alpha);
+    assert.equal(windowAlpha(theme, 0.9), alpha);
+    assert.deepEqual(resolveTheme(theme), resolveTheme(base));
   }
 });

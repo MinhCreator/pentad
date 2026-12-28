@@ -77,7 +77,7 @@ export const defaultWidgets = [
   { instanceId: 'shelf-main', moduleId: 'pentad.shelf', slot: 'tools', enabled: false, settings: {} },
 ];
 export const defaults = {
-  theme: { schemaVersion: 1, appearance: 'dark', accent: '#869677', fontFamily: 'Geist', blur: false, reducedMotion: false, motionStyle: 'jelly', palette: 'own', ownAccent: '', savedAccents: [], notificationColors: {},
+  theme: { schemaVersion: 1, appearance: 'dark', accent: '#869677', fontFamily: 'Geist', blur: false, transparentWindows: false, windowTransparency: 40, reducedMotion: false, motionStyle: 'jelly', palette: 'own', ownAccent: '', savedAccents: [], notificationColors: {},
     lightFrom: appearanceDefaults.lightFrom, darkFrom: appearanceDefaults.darkFrom, appThemes: appearanceDefaults.appThemes },
   layout: { schemaVersion: 1, barHeight: 40, showActiveTitle: true, showWorkspaces: true, showSeconds: false, clockLayout: 'stacked', clockSize: 18, trayIcons: 'soft', widgets: defaultWidgets,
     controlCenter: defaultQuickMenu, audioPresentation: 'range-horizontal', barTools: barToolsDefaults, barTiles: [], trayHidden: [],
@@ -168,6 +168,8 @@ export function parseDocument(name, text) {
       if (value.schemaVersion !== 1 || value.blur !== false) throw new Error('Unsupported theme version or blur');
       if (!appearances.includes(value.appearance)) throw new Error('Invalid theme appearance');
       if (!isClockTime(value.lightFrom) || !isClockTime(value.darkFrom)) throw new Error('Invalid automatic appearance times');
+      if (typeof value.transparentWindows !== 'boolean' || !Number.isInteger(value.windowTransparency)
+          || value.windowTransparency < 0 || value.windowTransparency > 80) throw new Error('Invalid window transparency');
       if (typeof value.appThemes !== 'boolean') throw new Error('Invalid app theme switch');
       if (value.ownAccent !== '' && !isHexColor(value.ownAccent)) throw new Error('Invalid own accent');
       if (!Array.isArray(value.savedAccents) || value.savedAccents.length > savedAccentLimit || !value.savedAccents.every(isHexColor))

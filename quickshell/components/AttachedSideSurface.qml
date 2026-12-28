@@ -103,7 +103,7 @@ Item {
             x: root.leftSide ? silhouette.origin : silhouette.freeEdge
             width: Math.max(0, root.panelWidth + root.stretch)
             height: root.height * root.acrossScale
-            color: Theme.tokens.surface
+            color: Theme.windowFill
             antialiasing: true
         }
         // The floating card: drawn at rest size and scaled for the stretch, so motion builds no path.
@@ -120,7 +120,7 @@ Item {
                 yScale: root.acrossScale
             }
             ShapePath {
-                fillColor: Theme.tokens.surface
+                fillColor: Theme.windowFill
                 strokeColor: "transparent"
                 PathSvg { path: root.cardGeometry.path || "M 0 0" }
             }
@@ -138,7 +138,7 @@ Item {
                 yScale: xScale
             }
             ShapePath {
-                fillColor: Theme.tokens.surface
+                fillColor: Theme.windowFill
                 strokeColor: "transparent"
                 PathSvg { path: root.shoulderPath(0, 1) }
             }

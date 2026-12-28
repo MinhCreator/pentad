@@ -71,8 +71,8 @@ QtObject {
     // The shape of a field on a settings row: a capsule like the controls beside it, or (false) the
     // shell-wide 6 px rectangle of `PentadTextField`.
     readonly property bool settingsFieldCapsule: true
-    // The settings page as a bento grid: cards sit in up to two columns `settingsCardGap` apart,
-    // and a page pairs half-width cards only when each half gets at least `settingsHalfMin`.
+    // Ordinary settings cards share a row as long as each keeps room for a field and its label.
+    readonly property int settingsColumnMin: 400
     readonly property int settingsCardGap: 16
     readonly property int settingsHalfMin: 340
     // A switch drawn as a tile (Spotlight sources, bar tools): the least width and the height.
@@ -81,7 +81,7 @@ QtObject {
     // A live stand (PentadStand) is a side menu's width (390) plus its inset on each side, so a
     // widget stands on it at the size it has in the shell.
     readonly property int standWidth: 422
-    // The settings window grows to this size on screens that have room for it.
+    // Initial size only. The compositor owns resizing after the window opens.
     readonly property int settingsWindowWidth: 1200
     readonly property int settingsWindowHeight: 780
     readonly property int radiusRow: 16

@@ -21,7 +21,7 @@ Control {
     property string accessibleName: ""
     property bool keepCentred: false
     property color fill: Theme.tokens.surfaceRaised
-    property color menuFill: Theme.tokens.surfaceOverlay
+    property color menuFill: Theme.dropdownFill
     signal activated(int index)
 
     // State, not inputs: read them, change them only through open(), close(), toggle(), pick().

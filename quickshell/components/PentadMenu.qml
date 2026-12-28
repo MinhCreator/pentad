@@ -32,7 +32,7 @@ Menu {
     spacing: 0
 
     background: ContinuousSurface {
-        fill: Theme.tokens.surfaceRaised
+        fill: Theme.menuFill
         extent: Metrics.radiusLarge
     }
 

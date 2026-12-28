@@ -139,7 +139,7 @@ PanelWindow {
         return firstGroup;
     }
     // Surfaces are frosted: translucent here, blurred by the compositor's layer rule for 'pentad-spotlight'.
-    readonly property color glassFill: Qt.alpha(Theme.tokens.surfaceRaised, 0.9)
+    readonly property color glassFill: Theme.spotlightFill
     readonly property var activeContent: content.item
     readonly property var search: activeContent?.searchField || null
     readonly property var resultKeys: activeContent?.resultKeys || null

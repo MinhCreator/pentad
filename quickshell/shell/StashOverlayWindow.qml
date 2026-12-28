@@ -69,7 +69,7 @@ PanelWindow {
         // The shadow's silhouette; the view draws the surface itself.
         ContinuousSurface {
             anchors.fill: parent
-            fill: Theme.tokens.surface
+            fill: Theme.windowFill
             extent: Metrics.radiusPopover
             castsShadow: true
             clipContent: false

@@ -64,6 +64,7 @@ PanelWindow {
         }
         PentadCard {
             id: card
+            fill: Theme.menuFill
             objectName: "translation-card"
             x: window.placement ? window.placement.x : (parent.width - width) / 2
             y: window.placement ? window.placement.y : (parent.height - height) / 2

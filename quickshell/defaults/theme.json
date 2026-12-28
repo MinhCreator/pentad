@@ -4,5 +4,7 @@
   "accent": "#C5C7C2",
   "fontFamily": "Geist",
   "blur": false,
+  "transparentWindows": false,
+  "windowTransparency": 40,
   "reducedMotion": false
 }

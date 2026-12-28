@@ -16,7 +16,7 @@ FloatingWindow {
     implicitWidth: 1000
     implicitHeight: 650
     minimumSize: Qt.size(420, 400)
-    color: Theme.tokens.surface
+    color: Theme.windowFill
     readonly property var desktop: services.desktop
     readonly property var telemetry: desktop.state.kind === "ready" ? desktop.state.value.telemetry : null
     property bool paused: false

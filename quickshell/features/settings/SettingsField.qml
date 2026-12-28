@@ -557,7 +557,17 @@ SettingsRow {
 
     Component {
         id: sliderControl
-        SettingsSliderEditor { owner: field }
+        SettingsSliderEditor {
+            id: sliderEditor
+            owner: field
+            // A drag previews each step without queuing a config write per frame.
+            Binding {
+                target: field.item.key === "windowTransparency" ? field.controller : null
+                property: "transparencyPreview"
+                when: field.item.key === "windowTransparency" && sliderEditor.visible && sliderEditor.slider.pressed
+                value: sliderEditor.slider.value
+            }
+        }
     }
 
     Component {
@@ -660,6 +670,13 @@ SettingsRow {
     Component {
         id: colorControl
         SettingsColorField {
+            id: picker
+            Binding {
+                target: field.item.key === "accent" ? field.controller : null
+                property: "accentPreview"
+                when: field.item.key === "accent" && picker.visible && picker.dragging
+                value: picker.draft
+            }
             accessibleName: field.labelText
             value: field.displayed === undefined ? "" : String(field.displayed)
             invalidText: field.t("Use a 6-digit hex color, like #869677.")
@@ -859,13 +876,7 @@ SettingsRow {
     // Font & motion's screen: the chosen font and the panel motion, played.
     Component {
         id: lookDemoControl
-        SettingsLookDemo {
-            wallpaper: field.services ? field.services.wallpaper : null
-            sampleTitle: field.t("Notes")
-            sampleText: field.t("The quick brown fox jumps over the lazy dog. 0123456789")
-            panelTitle: field.t("Wi-Fi")
-            playLabel: field.t("Play the motion")
-        }
+        SettingsLookDemo { services: field.services }
     }
 
     Component {

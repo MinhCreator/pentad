@@ -1,49 +1,60 @@
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Wayland
 import qs.theme
 import qs.components
 import "../features/settings"
 import "../logic/settings-state.mjs" as State
+import "../logic/window-mode.mjs" as WindowMode
 
-PanelWindow {
+FloatingWindow {
     id: window
     required property var services
+    title: services.text("Pentad Settings")
+    visible: true
     HeldScreen {
-        id: screenHold
+        id: initialScreen
         outputs: Quickshell.screens.slice()
         hyprland: window.services.hyprland
-        active: window.visible
-        // Never carry a hold onto a replacement connector or a newly plugged-in display.
-        onOutputsChanged: if (window.services.settings.peeking) window.services.settings.peeking = false
+        active: true
     }
-    screen: screenHold.target
-    visible: services.settings.open
-    onVisibleChanged: {
-        services.popups.hostVisibility('settings', visible);
-        if (visible) card.forceActiveFocus();
-    }
+    readonly property var initialBox: WindowMode.settingsGeometry(initialScreen.target)
+    implicitWidth: initialBox ? initialBox.width : Metrics.settingsWindowWidth
+    implicitHeight: initialBox ? initialBox.height : Metrics.settingsWindowHeight
+    minimumSize: Qt.size(Math.min(480, implicitWidth), Math.min(400, implicitHeight))
+    color: "transparent"
+    onClosed: services.settings.close()
+    onVisibleChanged: services.popups.hostVisibility("settings", visible && !minimized)
+    onMinimizedChanged: services.popups.hostVisibility("settings", visible && !minimized)
+    onScreenChanged: if (services) services.settings.peeking = false
     Component.onDestruction: {
         services.settings.peeking = false;
-        services.popups.hostVisibility('settings', false);
+        services.popups.hostVisibility("settings", false);
     }
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
+
+    // A native toplevel can still be tiled. Float only this window, once, on Hyprland.
+    readonly property var toplevel: ToplevelManager.toplevels.values.find(item =>
+        item.appId === Quickshell.appId && item.title === window.title) || null
+    property bool placed: false
+    readonly property var client: !placed && toplevel && services.windowMode.enabled && services.compositor.hyprland
+        ? services.compositor.toplevels.values.find(item => item.wayland === window.toplevel) || null : null
+    readonly property string address: client ? services.hyprland.canonicalAddress(client.address) : ""
+    onAddressChanged: if (address) Qt.callLater(place)
+    onInitialBoxChanged: if (initialBox && address) Qt.callLater(place)
+    function place() {
+        if (!placed && address && initialScreen.target && visible)
+            placed = services.windowMode.placeSettings(address, initialScreen.target);
     }
-    color: 'transparent'
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: 'pentad-settings'
-    WlrLayershell.layer: WlrLayer.Overlay
-    // While a screenshot is being taken or edited, the keyboard belongs to the screenshot overlay.
-    // OnDemand, not Exclusive: Exclusive kept every key even while the user clicked and worked in a
-    // window on another output, and nothing there showed why typing went nowhere. OnDemand still
-    // takes the keyboard when the window opens and on a click inside it, and gives it back to the
-    // window the user clicks.
-    WlrLayershell.keyboardFocus: visible && !(services.screenshot && services.screenshot.active)
-        ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    Connections {
+        target: window.services.settings
+        function onWindowRequested() {
+            if (!window.minimized && card.Window.window?.active) return;
+            if (window.minimized) window.minimized = false;
+            if (window.toplevel) window.toplevel.activate();
+            else if (card.Window.window) card.Window.window.requestActivate();
+        }
+    }
 
     Connections {
         target: window.services.screenshot || null
@@ -68,26 +79,13 @@ PanelWindow {
     // applications, icons and panels. A preview of another output leaves Settings visible here.
     Item {
         id: stage
+        visible: !window.minimized
         anchors.fill: parent
         opacity: window.services.settings.peekingOn(window.screen ? window.screen.name : "") ? 0 : 1
         Rectangle {
-            id: scrim
-            anchors.fill: parent
-            color: Theme.tokens.scrim
-            MouseArea {
-                anchors.fill: parent
-                onClicked: card.forceActiveFocus()
-            }
-        }
-        ContinuousSurface {
             id: card
-            anchors.centerIn: parent
-            width: Math.max(1, Math.min(Metrics.settingsWindowWidth, parent.width - 32))
-            height: Math.max(1, Math.min(Metrics.settingsWindowHeight, parent.height - 32))
-            fill: Theme.tokens.surface
-            extent: Metrics.radiusPopover
-            // A floating surface, like the other full-window overlays: it lifts off the scrim.
-            castsShadow: true
+            anchors.fill: parent
+            color: Theme.windowFill
             focus: true
             Keys.onEscapePressed: window.dismiss()
 
@@ -99,6 +97,13 @@ PanelWindow {
                 }
             }
 
+            // The empty header and its title are draggable. Controls above this area take the press first.
+            MouseArea {
+                x: sidebar.width
+                width: parent.width - x
+                height: Metrics.space6 * 2
+                onPressed: if (card.Window.window) card.Window.window.startSystemMove()
+            }
             SettingsSidebar {
                 id: sidebar
                 x: 0
@@ -153,41 +158,12 @@ PanelWindow {
         // A palette change, such as an accent picked here, fades through a blur instead of snapping.
         PentadRecolorVeil {
             source: card
-            margin: Metrics.overlayShadowRoom
+            margin: 0
         }
     }
 
-    // Opening: the scrim fades in while the card settles from a slightly smaller scale. Opacity and
-    // scale only, and the resting values are the defaults, so nothing depends on the animation running.
-    ParallelAnimation {
-        id: openReveal
-        NumberAnimation {
-            target: scrim
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Motion.reveal
-            easing.type: Motion.easeEnter
-        }
-        NumberAnimation {
-            target: card
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Motion.reveal
-            easing.type: Motion.easeEnter
-        }
-        NumberAnimation {
-            target: card
-            property: "scale"
-            from: 0.98
-            to: 1
-            duration: Motion.reveal
-            easing.type: Motion.easeEnter
-        }
-    }
     Component.onCompleted: {
+        services.popups.hostVisibility("settings", visible && !minimized);
         card.forceActiveFocus();
-        if (!Motion.reducedMotion) openReveal.start();
     }
 }

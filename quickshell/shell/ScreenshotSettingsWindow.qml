@@ -53,7 +53,7 @@ PanelWindow {
         anchors.centerIn: parent
         width: Math.max(1, Math.min(640, parent.width - 32))
         height: Math.max(1, Math.min(720, parent.height - 32))
-        fill: Theme.tokens.surface
+        fill: Theme.windowFill
         extent: Metrics.radiusPopover
         focus: true
         Keys.onEscapePressed: window.services.screenshot.closeSettings()

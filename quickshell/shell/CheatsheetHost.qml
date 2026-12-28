@@ -84,7 +84,7 @@ Loader {
                 }
                 ContinuousSurface {
                     anchors.fill: parent
-                    fill: Theme.tokens.surface
+                    fill: Theme.windowFill
                     extent: Metrics.radiusPopover
                     castsShadow: true
                     clipContent: false

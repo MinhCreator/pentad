@@ -13,7 +13,7 @@ import qs.theme
 // builds no path and resizes no texture. Content keeps its layout and is not deformed.
 Item {
     id: root
-    property color fill: Theme.tokens.surface
+    property color fill: Theme.windowFill
     property real extent: Metrics.attachedRadius
     property real shoulderSize: Metrics.attachedShoulder
     property real shown: height

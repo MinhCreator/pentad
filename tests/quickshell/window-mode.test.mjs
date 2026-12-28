@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_MODE, MODES, RULE_NAME, floatCommand, normalizeMode, ruleCommand, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
+import { DEFAULT_MODE, MODES, RULE_NAME, floatCommand, normalizeMode, ruleCommand, settingsGeometry, settingsPlacement, tiledWindows, windowsToTile } from '../../quickshell/logic/window-mode.mjs';
 
 test('window mode is tile or float, tile by default', () => {
   assert.deepEqual(MODES, ['tile', 'float']);
@@ -49,4 +49,23 @@ test('switching back tiles the lifted windows that still float', () => {
   assert.deepEqual(windowsToTile(['0xa1', '0xa2', '0xa3', '0xa4'], now), ['0xa1']);
   assert.deepEqual(windowsToTile(null, now), []);
   assert.deepEqual(windowsToTile(['0xa1'], 'garbage'), []);
+});
+
+test('settings start large and centered in logical output coordinates with no size ceiling', () => {
+  const screen = { x: -2560, y: 120, width: 2560, height: 1440 };
+  assert.deepEqual(settingsGeometry(screen), { x: -2432, y: 192, width: 2304, height: 1296 });
+  assert.deepEqual(settingsGeometry({ x: 0, y: 0, width: 420, height: 360 }),
+    { x: 0, y: 0, width: 420, height: 360 });
+  assert.equal(settingsGeometry(null), null);
+  assert.deepEqual(settingsPlacement('0x123', null, false), []);
+  assert.deepEqual(settingsPlacement('active', screen, true), []);
+  assert.deepEqual(settingsPlacement('0x123', screen, false), [
+    'setfloating address:0x123', 'resizewindowpixel exact 2304 1296,address:0x123',
+    'movewindowpixel exact -2432 192,address:0x123',
+  ]);
+  const lua = settingsPlacement('0x123', screen, true);
+  assert.equal(lua.length, 3);
+  assert.ok(lua.every(step => step.includes('window = "address:0x123"')));
+  assert.match(lua[1], /resize.*x = 2304, y = 1296, relative = false/);
+  assert.match(lua[2], /window.center/);
 });

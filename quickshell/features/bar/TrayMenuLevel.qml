@@ -34,7 +34,7 @@ Item {
     // Where the top level hangs ("below" centres it under the icon, "below-start" lines it up with the
     // icon's left edge) and its fill; submenus take the same fill.
     property string placement: "below"
-    property color fill: Theme.tokens.surface
+    property color fill: Theme.windowFill
     readonly property bool hangsFromWell: !parentLevel && placement === "below-start"
     readonly property var ownEntries: entriesOverride !== null
         ? entriesOverride : (menuHandle ? menuOpener.children.values : [])

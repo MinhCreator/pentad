@@ -24,6 +24,12 @@ QtObject {
         })
     readonly property string monospaceFamily: "monospace"
     readonly property var tokens: ThemeLogic.resolveTheme(config)
+    // Only the backdrop changes. Content, clipping masks and the bar keep their own alpha.
+    readonly property real windowAlpha: ThemeLogic.windowAlpha(config)
+    readonly property color windowFill: Qt.alpha(tokens.surface, windowAlpha)
+    readonly property color menuFill: Qt.alpha(tokens.surfaceRaised, windowAlpha)
+    readonly property color spotlightFill: Qt.alpha(tokens.surfaceRaised, ThemeLogic.windowAlpha(config, 0.9))
+    readonly property color dropdownFill: Qt.alpha(tokens.surfaceOverlay, windowAlpha)
     readonly property bool automatic: document.appearance === "auto"
     // Geist ships with Pentad, so the default face does not depend on the fonts the system has installed.
     readonly property FontLoader geist: FontLoader {

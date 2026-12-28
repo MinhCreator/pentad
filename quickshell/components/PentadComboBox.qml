@@ -557,7 +557,7 @@ ComboBox {
 
         background: ContinuousSurface {
             id: listSurface
-            fill: Theme.tokens.surfaceOverlay
+            fill: Theme.dropdownFill
             extent: Metrics.radiusPopover
             castsShadow: true
             visible: list.height >= 1

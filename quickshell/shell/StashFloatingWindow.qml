@@ -22,7 +22,7 @@ FloatingWindow {
     implicitWidth: 520
     implicitHeight: 640
     minimumSize: Qt.size(400, 360)
-    color: Theme.tokens.surface
+    color: Theme.windowFill
     onClosed: window.stash.hide()
 
     // The shortcut or IPC opened a Stash that is already open: bring the window forward. A

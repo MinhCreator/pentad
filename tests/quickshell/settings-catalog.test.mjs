@@ -146,3 +146,14 @@ test('model editors are refused outside the models document', () => {
   assert.ok(result.errors.some(error => /requires document models/.test(error)));
   assert.ok(result.errors.some(error => /untitled must be a boolean/.test(error)));
 });
+
+test('appearance starts with the window controls even when transparency is off', () => {
+  const section = pages.find(page => page.id === 'appearance').sections[0];
+  const [toggle, slider] = section.items;
+  assert.equal(toggle.key, 'transparentWindows');
+  assert.equal(readValue(documents(), toggle), false);
+  assert.equal(slider.key, 'windowTransparency');
+  assert.equal(slider.control, 'slider');
+  assert.equal(slider.visibleWhen, undefined);
+  assert.equal(readValue(documents(), slider), 40);
+});

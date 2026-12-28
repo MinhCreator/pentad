@@ -32,7 +32,7 @@ Item {
     readonly property real detachedGap: Metrics.space2
     readonly property var capsuleAttachment: opened && detached && !besideBar && typeof decoratedBar.attachmentFor === "function"
         ? decoratedBar.attachmentFor(anchorItem) : null
-    property color fill: Theme.tokens.surface
+    property color fill: Theme.windowFill
     property var manager: null
     property Item contentItem: defaultContent
     readonly property var ownerWindow: anchorItem ? anchorItem.QsWindow.window : null

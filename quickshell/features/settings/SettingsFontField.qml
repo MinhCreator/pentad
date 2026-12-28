@@ -15,7 +15,9 @@ Control {
     property string emptyText: "No font matches"
     signal committed(string family)
 
-    readonly property var families: Qt.fontFamilies().filter(function(name) {
+    // The closed field needs only its saved family. Enumerate faces on the first popup request.
+    property bool requested: false
+    readonly property var families: !requested ? [] : Qt.fontFamilies().filter(function(name) {
         return typeof name === "string" && name !== "" && name[0] !== ".";
     }).sort(function(a, b) { return a.localeCompare(b); })
     property string filter: ""
@@ -39,7 +41,14 @@ Control {
         picker.close();
         root.forceActiveFocus();
     }
-    function toggle() { if (picker.visible) picker.close(); else picker.openFor(root); }
+    function toggle() {
+        if (picker.visible) {
+            picker.close();
+            return;
+        }
+        requested = true;
+        picker.openFor(root);
+    }
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Down) {

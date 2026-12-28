@@ -35,6 +35,13 @@ QtObject {
     Component.onCompleted: if (ready)
         Qt.callLater(root.sync)
 
+    function placeSettings(address, screen) {
+        if (!enabled || !compositor.hyprland) return false;
+        const commands = Rules.settingsPlacement(address, screen, compositor.usingLua);
+        for (const command of commands) compositor.dispatch(command);
+        return commands.length > 0;
+    }
+
     function sync() {
         if (!root.enabled || !root.ready)
             return;

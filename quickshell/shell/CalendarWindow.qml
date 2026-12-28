@@ -14,7 +14,7 @@ FloatingWindow {
     implicitWidth: 1160
     implicitHeight: 710
     minimumSize: Qt.size(420, 400)
-    color: Theme.tokens.surface
+    color: Theme.windowFill
     readonly property var toplevel: ToplevelManager.toplevels.values.find(item =>
         item.appId === Quickshell.appId && item.title === window.title) || null
     // Quickshell's onClosed is a notification after hiding. Veto a user close on the

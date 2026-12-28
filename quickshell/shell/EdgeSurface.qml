@@ -173,7 +173,7 @@ PanelWindow {
             width: rest.width
             height: rest.height
             extent: Metrics.attachedRadius
-            fill: Theme.tokens.surface
+            fill: Theme.windowFill
             castsShadow: true
             opacity: Theme.tokens.reducedMotion ? Math.min(1, popup.travel) : 1
             enabled: popup.surface !== ''

@@ -3,22 +3,42 @@ import QtQuick.Controls.Basic
 import qs.components
 import qs.theme
 import "../../logic/jelly.mjs" as Jelly
+import "../../logic/theme.mjs" as ThemeLogic
+import "../../logic/appearance.mjs" as Appearance
+import "../../logic/wallpaper.mjs" as WallpaperRules
 
-// A large screen under Font & motion: the bar, a window of text in the chosen font and a panel that
-// comes out of the bar with the chosen motion (logic/jelly.mjs, the same springs the shell uses).
-// It plays when the font or the motion changes and when the play button is pressed. With reduced
-// motion the panel is simply there.
+// Keep tentative edits local to the sample. Success and failure both return it to the saved theme.
 Item {
     id: root
-    property string fontFamily: Theme.tokens.fontFamily
-    property string motionStyle: Theme.tokens.motionStyle
-    property bool reducedMotion: Theme.tokens.reducedMotion
-    property string sampleTitle: "Notes"
-    property string sampleText: "The quick brown fox jumps over the lazy dog. 0123456789"
-    property string panelTitle: "Wi-Fi"
-    property string playLabel: "Play the motion"
-    property var wallpaper: null
-    property string wallpaperPath: ""
+    objectName: "settings-look-preview"
+    required property var services
+    readonly property var settings: services.settings
+    readonly property var pending: settings.pendingCommit
+    readonly property var theme: pending?.item?.document === "theme" && pending.preview
+        ? Appearance.resolvedAt(pending.preview, new Date()) : Theme.upcomingConfig
+    readonly property var colors: settings.accentPreview
+        ? ThemeLogic.resolveTheme(Object.assign({}, theme, { accent: settings.accentPreview }))
+        : theme === Theme.config ? Theme.tokens : ThemeLogic.resolveTheme(theme)
+    readonly property string fontFamily: colors.fontFamily
+    readonly property string motionStyle: colors.motionStyle
+    readonly property bool reducedMotion: colors.reducedMotion
+    readonly property real alpha: settings.transparencyPreview >= 0
+        ? (100 - settings.transparencyPreview) / 100 : ThemeLogic.windowAlpha(theme)
+    readonly property bool compact: height < 184
+    readonly property var wallpaper: services.wallpaper || null
+    readonly property var background: pending?.item?.document === "wallpaper" && pending.preview
+        ? pending.preview : services.config.documents.wallpaper
+    readonly property string fit: background?.fill || "crop"
+    readonly property string path: {
+        if (!wallpaper) return "";
+        if (settings.wallpaperHover) return settings.wallpaperHover;
+        return WallpaperRules.expandHome(WallpaperRules.wallpaperFor(background, settings.wallpaperTarget || ""), wallpaper.home)
+            || wallpaper.builtinPath || "";
+    }
+    readonly property string sampleTitle: services.text("Notes")
+    readonly property string sampleText: services.text("The quick brown fox jumps over the lazy dog. 0123456789")
+    readonly property string panelTitle: services.text("Wi-Fi")
+    readonly property string playLabel: services.text("Play the motion")
     // Travel of the panel out of the bar, 0..1, with a jelly squash on landing.
     property real travel: 1
     property real travelSpeed: 0
@@ -67,18 +87,19 @@ Item {
         id: screen
         anchors.fill: parent
         extent: Metrics.radiusCard
-        fill: Theme.tokens.surface
+        fill: root.colors.surface
         WallpaperSurface {
             id: picture
             wallpaper: root.wallpaper
             anchors.fill: parent
-            opacity: 0.9
+            clip: true
             Image {
                 anchors.fill: parent
-                readonly property string file: root.wallpaper ? root.wallpaper.displayPathFor("", picture.raster) : root.wallpaperPath
+                readonly property string file: root.wallpaper ? root.wallpaper.presentedStill(root.path, picture.raster) : ""
                 source: file ? "file://" + file.split("/").map(encodeURIComponent).join("/") : ""
                 sourceSize.width: 960
-                fillMode: Image.PreserveAspectCrop
+                fillMode: root.fit === "fit" ? Image.PreserveAspectFit : root.fit === "stretch" ? Image.Stretch
+                    : root.fit === "center" ? Image.Pad : Image.PreserveAspectCrop
                 asynchronous: true
             }
         }
@@ -92,20 +113,21 @@ Item {
             width: parent.width - 2 * Metrics.space3
             height: Metrics.controlSmall
             capsule: true
-            fill: Theme.tokens.surface
+            fill: root.colors.surface
             PentadText {
                 anchors.verticalCenter: parent.verticalCenter
                 x: Metrics.space4
                 text: "1 2 3"
                 font.family: root.fontFamily
                 font.weight: Font.DemiBold
-                color: Theme.tokens.accent
+                color: root.colors.accent
                 textFormat: Text.PlainText
             }
             PentadText {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right
                 anchors.rightMargin: Metrics.space4
+                color: root.colors.text
                 text: "14:32"
                 font.family: root.fontFamily
                 font.weight: Font.DemiBold
@@ -120,14 +142,15 @@ Item {
             width: Math.round((parent.width - 3 * Metrics.space3) * 0.58)
             height: parent.height - y - Metrics.space3
             extent: Metrics.radiusCard
-            fill: Theme.tokens.surfaceRaised
+            fill: Qt.alpha(root.colors.surfaceRaised, root.alpha)
             Column {
                 x: Metrics.space4
-                y: Metrics.space4
+                y: root.compact ? Metrics.space2 : Metrics.space4
                 width: parent.width - 2 * Metrics.space4
                 spacing: Metrics.space2
                 PentadText {
                     width: parent.width
+                    color: root.colors.text
                     text: root.sampleTitle
                     role: "title"
                     font.family: root.fontFamily
@@ -138,12 +161,13 @@ Item {
                 }
                 PentadText {
                     width: parent.width
+                    visible: note.height >= 92
                     text: root.sampleText
                     font.family: root.fontFamily
-                    color: Theme.tokens.textMuted
+                    color: root.colors.textMuted
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 3
+                    maximumLineCount: Math.max(1, Math.min(3, Math.floor((note.height - 66) / 20)))
                     elide: Text.ElideRight
                 }
             }
@@ -155,7 +179,7 @@ Item {
             readonly property real travelLength: height + Metrics.space3
             x: note.x + note.width + Metrics.space3
             width: parent.width - x - Metrics.space3
-            height: Math.min(parent.height * 0.42, Metrics.space6 * 4)
+            height: Math.min(parent.height - restY - (root.compact ? Metrics.space2 : Metrics.controlSmall + Metrics.space5), Metrics.space6 * 4)
             y: restY - (1 - root.travel) * travelLength
             clip: false
             opacity: root.style.reveal ? Jelly.contentReveal(root.travel, root.style) : 1
@@ -168,24 +192,24 @@ Item {
             ContinuousSurface {
                 anchors.fill: parent
                 extent: Metrics.radiusCard
-                fill: Theme.tokens.surfaceOverlay
+                fill: Qt.alpha(root.colors.surfaceOverlay, root.alpha)
                 Column {
                     x: Metrics.space3
-                    y: Metrics.space3
+                    y: root.compact ? Metrics.space2 : Metrics.space3
                     width: parent.width - 2 * Metrics.space3
                     spacing: Metrics.space2
                     ContinuousSurface {
                         width: parent.width
                         height: Metrics.controlSmall
                         capsule: true
-                        fill: Theme.tokens.accent
+                        fill: root.colors.accent
                         PentadText {
                             anchors.verticalCenter: parent.verticalCenter
                             x: Metrics.space3
                             width: parent.width - 2 * Metrics.space3
                             text: root.panelTitle
                             font.family: root.fontFamily
-                            color: Theme.tokens.onAccent
+                            color: root.colors.onAccent
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
@@ -193,14 +217,15 @@ Item {
                     }
                     Rectangle {
                         width: parent.width
+                        visible: panel.height >= 72
                         height: Metrics.space1
                         radius: height / 2
-                        color: Theme.tokens.layerWell
+                        color: root.colors.layerWell
                         Rectangle {
                             width: parent.width * 0.6
                             height: parent.height
                             radius: height / 2
-                            color: Theme.tokens.accent
+                            color: root.colors.accent
                         }
                     }
                 }
@@ -209,11 +234,11 @@ Item {
         PentadButton {
             id: playButton
             objectName: "look-demo-play"
-            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Metrics.space3
             z: 2
-            visible: !root.reducedMotion
+            visible: !root.reducedMotion && !root.compact
             width: Metrics.controlSmall
             controlHeight: Metrics.controlSmall
             iconSource: Qt.resolvedUrl("../../assets/icons/material/media/play-arrow-symbolic.svg")

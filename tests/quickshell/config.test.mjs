@@ -447,3 +447,18 @@ test('chat voice provider persists and accepts only known providers or automatic
   for (const voiceTypingProvider of ['other', null, [], true])
     assert.equal(parseDocument('interface', JSON.stringify({ voiceTypingProvider })).ok, false);
 });
+
+test('window transparency defaults off and preserves the chosen percentage when disabled', () => {
+  const theme = changes => parseDocument('theme', JSON.stringify(changes));
+  const old = theme({ schemaVersion: 1 }).value;
+  assert.equal(old.transparentWindows, false);
+  assert.equal(old.windowTransparency, 40);
+  for (const windowTransparency of [0, 37, 80]) {
+    const enabled = theme({ transparentWindows: true, windowTransparency });
+    assert.equal(enabled.ok, true);
+    assert.equal(theme({ ...enabled.value, transparentWindows: false }).value.windowTransparency, windowTransparency);
+  }
+  for (const windowTransparency of [-1, 81, 1.5, '40', null])
+    assert.equal(theme({ windowTransparency }).ok, false);
+  assert.equal(theme({ transparentWindows: 'yes' }).ok, false);
+});

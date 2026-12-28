@@ -58,3 +58,26 @@ export function windowsToTile(lifted, text) {
     .map(client => String(client.address)));
   return (Array.isArray(lifted) ? lifted : []).filter(address => floating.has(String(address)));
 }
+
+// Use logical output coordinates, including negative origins on secondary screens.
+export function settingsGeometry(screen) {
+  if (!screen || ![screen.x, screen.y, screen.width, screen.height].every(Number.isFinite)
+      || screen.width <= 0 || screen.height <= 0) return null;
+  const width = Math.min(screen.width, Math.max(480, Math.round(screen.width * 0.9)));
+  const height = Math.min(screen.height, Math.max(400, Math.round(screen.height * 0.9)));
+  return { width, height, x: Math.round(screen.x + (screen.width - width) / 2),
+    y: Math.round(screen.y + (screen.height - height) / 2) };
+}
+
+// Always address the mapped Settings client, even if focus changed during startup.
+export function settingsPlacement(address, screen, usingLua) {
+  const box = settingsGeometry(screen);
+  const command = floatCommand(address, true, usingLua);
+  if (!box || !command.length) return [];
+  const selector = 'address:' + address;
+  if (usingLua) return [command[2],
+    'hl.dsp.window.resize({ window = "' + selector + '", x = ' + box.width + ', y = ' + box.height + ', relative = false })',
+    'hl.dsp.window.center({ window = "' + selector + '" })'];
+  return [command.slice(2).join(' '), 'resizewindowpixel exact ' + box.width + ' ' + box.height + ',' + selector,
+    'movewindowpixel exact ' + box.x + ' ' + box.y + ',' + selector];
+}

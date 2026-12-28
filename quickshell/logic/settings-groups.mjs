@@ -32,3 +32,36 @@ export function groupedItems(items) {
     if (out[i].control === 'dayBand' && out[i].pendingTo !== undefined) out[i] = out[i].items[0];
   return out;
 }
+
+// Keep keyboard order identical to reading order. Editors with their own grids span the row.
+export function sectionRows(sections, columns) {
+  const rows = [];
+  let row = [];
+  for (const section of sections) {
+    const wide = section.items.some(item => ['wallpapers', 'catalog', 'modelsHero', 'modelProviders',
+      'installedModels', 'modelRoles'].includes(item.control) || (item.control === 'panel'
+        && ['layout-studio', 'catalog', 'displays', 'studio-cards', 'widget-sources', 'setup-check'].includes(item.panel)));
+    if (wide || row.length >= columns) {
+      if (row.length) rows.push(row);
+      row = [];
+    }
+    if (wide) rows.push([section]);
+    else row.push(section);
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+// Keep one delegate per section when the compositor resizes a newly mapped window.
+// A row of two and a row of three, for example, use three and two tracks per card.
+export function sectionGrid(sections, columns) {
+  const rows = sectionRows(sections, columns);
+  let tracks = 1;
+  for (const row of rows) {
+    if (tracks % row.length !== 0) tracks *= row.length;
+  }
+  const spans = [];
+  for (const row of rows)
+    for (let i = 0; i < row.length; i++) spans.push(tracks / row.length);
+  return { tracks, spans };
+}
