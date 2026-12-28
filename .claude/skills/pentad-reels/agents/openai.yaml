@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pentad Reels"
+  short_description: "Make English Pentad reels with Blender and fresh VM footage"
+  default_prompt: "Use $pentad-reels to create a short English video about one Pentad feature."
