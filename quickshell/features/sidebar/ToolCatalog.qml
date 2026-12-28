@@ -102,11 +102,24 @@ Item {
         threadId = '';
         showFeed();
     }
+    function showRequestedAssistantThread() {
+        if (!canAsk || !state || typeof state.takeAssistantThread !== 'function') return;
+        const id = state.takeAssistantThread(sidebar.outputId);
+        if (!id || !assistant.conversation(id)) return;
+        if (typeof sidebar.revealAssistantDraft === 'function') sidebar.revealAssistantDraft();
+        openThread(id);
+        Qt.callLater(() => { if (page === 'thread' && threadId === id && threadView.visible) threadView.field.forceActiveFocus(Qt.TabFocusReason); });
+    }
     Connections {
         target: root.state
+        ignoreUnknownSignals: true
         function onActivityRequestChanged() { root.showRequestedFeed(); }
+        function onRequestedAssistantThreadChanged() { root.showRequestedAssistantThread(); }
     }
-    Component.onCompleted: if (state && state.activityRequest > 0 && Date.now() - state.activityRequestedAt < 2000) showRequestedFeed()
+    Component.onCompleted: {
+        if (state && state.activityRequest > 0 && Date.now() - state.activityRequestedAt < 2000) showRequestedFeed();
+        showRequestedAssistantThread();
+    }
     function showCatalog() {
         page = 'catalog';
     }

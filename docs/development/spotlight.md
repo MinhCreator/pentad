@@ -52,6 +52,25 @@ Details open on demand in the same panel: application description/executable, ca
 
 Clipboard requires `cliphist` and `wl-copy`, with a clipboard watcher configured in the session. Native clipboard calls are binary-safe, use argv directly and have an 800ms watchdog. History refreshes on each clipboard query. Provider failures do not prevent other searches.
 
+## Local file filters and assistant
+
+Type **/** (or pick the Filters chip) to browse examples using arrow keys and Enter. Incomplete filters such as `kind:` suggest valid values. Selecting an example fills the field; it does not open a file automatically.
+
+| Filter | Example |
+| --- | --- |
+| File kind | `kind:pdf`, `kind:image`, `kind:folder` |
+| Extensions | `ext:png,jpg` |
+| File name | `name:"summer trip"` |
+| Folder under Home | `in:Downloads`, `in:"My Pictures"` |
+| Last modified | `modified:today`, `modified:yesterday`, `modified:week`, `modified:2026-01-01..2026-01-31` |
+| Date boundaries | `after:2026-01-01`, `before:2026-02-01` |
+| File size | `size:>100MB`, `size:<=2MiB` |
+| Exclusions | `kind:pdf -draft -in:Downloads` |
+
+Combine filters with spaces (all must match). A quoted phrase or a negated word also switches to local file search. The `kind` filter uses known file extensions, not content inspection. `modified:week` covers today and the previous six calendar days in your local timezone. The advanced metadata walk runs off the UI thread, checks matches before applying the 60-result limit, and stays inside Home, excluding hidden files, symlinks, remote/automount trees, node_modules and __pycache__. A time/entry/permission limit is reported as partial results. No query is sent to web search or assistant services.
+
+Type `ask: <question>` to open an unsent draft in Pentad chat (when available). Ordinary multiword searches can also show **Ask Pentad** as the last result; explicitly selecting it opens a new draft rather than sending your text. Nothing is sent to an AI model until you press Send in the chat. File-filter queries intentionally do not show this suggestion.
+
 ## Commands
 
 `>` switches to commands: every Settings page, the bar tools (screenshot, recording, text recognition, colour picker, Do not disturb, night light and the other toggles), Lock screen, Log out, Restart and Shut down, and the command sources of widgets. Text that matches no command can be run: **Run** starts it with `sh -c` in the background, **Run in terminal** opens it in the terminal. The terminal is `xdg-terminal-exec` when installed, then `$TERMINAL` when it is a known terminal, then the first of kitty, foot, Alacritty, Ghostty, WezTerm, Konsole, GNOME Terminal, Ptyxis, Console, Xfce Terminal, Tilix and xterm that is installed.

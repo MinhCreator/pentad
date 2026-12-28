@@ -24,9 +24,24 @@ ShellRoot {
         property Native.Compositor compositor: Native.Compositor { preview: true; safeMode: true }
         property QtObject popups: QtObject {
             property string surface: ''
+            property string output: ''
+            function open(name, target) { surface = name; output = target; }
+            function afterHostHidden(key, callback) { callback(); }
             signal changed()
             signal capturePreparing()
             function close() {}
+        }
+        property Native.ToolWorkspace toolWorkspace: Native.ToolWorkspace {}
+        property QtObject assistant: QtObject {
+            property bool active: true
+            property bool loaded: true
+            property bool storeReady: true
+            property int started: 0
+            property int sent: 0
+            property string draft: ''
+            function start() { started++; return 'new-chat-' + started; }
+            function rememberReply(id, words, outside) { draft = words; }
+            function forget(id) { return true; }
         }
         property QtObject navigation: QtObject {
             property bool active: false
@@ -64,13 +79,45 @@ ShellRoot {
                 root.helperPid = spotlight.helper.worker.processId;
                 spotlight.query = 'sunset';
                 root.phase = 2;
-            } else {
+            } else if (root.phase === 2) {
                 if (!root.settled(spotlight.results.some(item => item.category === 'file'))) return;
                 const file = spotlight.results.find(item => item.category === 'file');
                 root.check('file-results-arrive', !!file && file.title === 'Sea Sunset.png' && file.subtitle === '~/Pictures', root.summary());
                 // Every keystroke above went to the same persistent helper process.
                 root.check('one-helper-process-serves-emoji-and-files', root.helperPid > 0
                     && spotlight.helper.worker.processId === root.helperPid, String(root.helperPid));
+                spotlight.query = 'kind:image name:"Sea Sunset"';
+                root.phase = 3;
+            } else if (root.phase === 3) {
+                if (!root.settled(!spotlight.searchPending && spotlight.results.length > 0)) return;
+                root.check('advanced-filter-real-helper', spotlight.results.length === 1 && spotlight.results[0].title === 'Sea Sunset.png', root.summary());
+                spotlight.query = 'kind:pdf';
+                root.phase = 4;
+            } else if (root.phase === 4) {
+                if (!root.settled(!spotlight.searchPending)) return;
+                root.check('local-no-results-no-web-or-assistant', spotlight.results.length === 0, root.summary());
+                spotlight.query = 'kind:';
+                root.phase = 5;
+            } else if (root.phase === 5) {
+                if (!root.settled(!spotlight.searchPending && spotlight.results.length > 0)) return;
+                root.check('filter-suggestions-exclusively-local', spotlight.results.every(item => item.category === 'filter'), root.summary());
+                const item = spotlight.results.findIndex(item => item.title === 'kind:image');
+                root.check('select-filter-autofills', item >= 0 && spotlight.activate(item) && spotlight.query === 'kind:image');
+                spotlight.query = 'ask: How do I set a timer?';
+                root.phase = 6;
+            } else if (root.phase === 6) {
+                if (!root.settled(!spotlight.searchPending && spotlight.results.length > 0)) return;
+                root.check('assistant-not-invoked-on-typing', root.services.assistant.started === 0 && root.services.assistant.sent === 0);
+                root.check('assistant-row-only', spotlight.results.length === 1 && spotlight.results[0].category === 'assistant', root.summary());
+                if (Quickshell.screens.length > 0) {
+                    const output = Quickshell.screens[0].name;
+                    spotlight.outputName = output;
+                    root.check('assistant-draft-explicitly-opened', spotlight.activate(0)
+                        && root.services.assistant.started === 1 && root.services.assistant.sent === 0
+                        && root.services.assistant.draft === 'How do I set a timer?'
+                        && root.services.popups.surface === 'left'
+                        && root.services.toolWorkspace.takeAssistantThread(output) === 'new-chat-1');
+                }
                 step.stop();
                 root.finish();
             }

@@ -7,6 +7,7 @@ import qs.theme
 import qs.components
 import qs.features.sidebar as Sidebar
 import '../logic/spotlight-providers.mjs' as Search
+import '../logic/spotlight-intent.mjs' as Intent
 import '../logic/quick-look.mjs' as Preview
 import '../logic/spotlight-apps.mjs' as Apps
 import '../logic/spotlight-dispatch.mjs' as Dispatch
@@ -457,7 +458,7 @@ PanelWindow {
                             Accessible.description: (entry.pinned ? window.services.text('Pinned. ') : '')
                                 + (entry.result.subtitle || '')
                             leftPadding: Metrics.space2; rightPadding: Metrics.space2; topPadding: 0; bottomPadding: 0
-                            onClicked: window.spotlight.activate(entry.at)
+                            onClicked: { window.spotlight.activate(entry.at); if (entry.result.category === 'filter' || entry.result.actions?.[0]?.id === 'fill-ask') search.forceActiveFocus(); }
                             // A file drags out into any app; a click without movement still opens it.
                             Loader {
                                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: parent.right; rightMargin: 72 }
@@ -538,9 +539,10 @@ PanelWindow {
                                         width: Math.max(0, parent.width - title.width - parent.spacing)
                                         // The description belongs to the selected row only, and only without the preview.
                                         visible: width > 24 && text.length > 0
-                                        text: entry.selected && !body.previewing && ['app', 'calc', 'emoji', 'window', 'command', 'source'].includes(entry.result.category)
+                                        text: entry.result.category === 'filter' || (entry.selected && !body.previewing && ['app', 'calc', 'emoji', 'window', 'command', 'source', 'assistant'].includes(entry.result.category))
                                             ? entry.result.subtitle || '' : ''
                                         color: Theme.tokens.textMuted
+                                        role: entry.result.category === 'filter' ? 'caption' : 'body'
                                         textFormat: Text.PlainText; wrapMode: Text.NoWrap; elide: Text.ElideRight
                                     }
                                 }
@@ -678,7 +680,7 @@ PanelWindow {
                             leftPadding: 0; rightPadding: 0
                             font.pixelSize: dock.narrow ? Metrics.textSection : Metrics.textTitle
                             placeholderText: dock.narrow ? window.services.text('Search')
-                                : window.services.text('Search apps, files and windows, or type > for commands')
+                                : window.services.text('Search apps, files and windows · / filters')
                             text: window.spotlight.query; maximumLength: 256
                             // A snippet keyword typed here is a search, so it is not expanded (tools/pentad_snippets.py).
                             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
@@ -836,6 +838,7 @@ PanelWindow {
                                             { prefix: '', label: window.services.text('All apps'), icon: 'spotlight/apps.svg' },
                                             { prefix: '=', label: '= ' + window.services.text('Calculate'), icon: '' },
                                             { prefix: '> ', label: '> ' + window.services.text('Commands'), icon: '' },
+                                            { prefix: '/', label: '/ ' + window.services.text('Filters'), icon: '' },
                                             { prefix: 'game ', label: window.services.text('Games'), icon: 'spotlight/game.svg' },
                                             { prefix: ':', label: ': ' + window.services.text('Emoji'), icon: '' },
                                             { prefix: '? ', label: '? ' + window.services.text('Search the web'), icon: '' }
@@ -930,6 +933,8 @@ PanelWindow {
                                     recovery: window.clipboardRecovery
                                     action: window.clipboardAction
                                     searching: window.spotlight.searchPending
+                                    localFiles: Intent.detectIntent(window.spotlight.query).mode === 'file'
+                                    failed: !!window.spotlight.error
                                     pending: window.spotlight.pending
                                     onTriggered: { window.spotlight.recoverClipboard(); search.forceActiveFocus(); }
                                 }
@@ -985,7 +990,7 @@ PanelWindow {
                                         width: parent.width
                                         height: pane.appWindows.length ? pane.thumbRows * pane.shotHeight + (pane.thumbRows - 1) * 8
                                             : pane.category === 'calc' ? 72 : pane.category === 'file' ? 120
-                                            : pane.category === 'app' || pane.category === 'window' ? 80
+                                            : ['app', 'window', 'filter', 'assistant'].includes(pane.category) ? 80
                                             : pane.clipText && !pane.clipColor ? Math.min(200, Math.max(72, clipBody.implicitHeight + 24)) : 136
                                         ContinuousSurface {
                                             id: thumbnail
@@ -1029,7 +1034,7 @@ PanelWindow {
                                         }
                                         ContinuousSurface {
                                             anchors.centerIn: parent; width: 64; height: 64
-                                            visible: pane.category === 'web' || pane.category === 'command'
+                                            visible: pane.category === 'web' || pane.category === 'command' || pane.category === 'filter' || pane.category === 'assistant'
                                                 || (pane.category === 'source' && (!pane.sourceImage || picture.status === Image.Error))
                                                 || (pane.fileIconShown && !pane.themedIcon)
                                                 || (pane.category === 'clipboard' && pane.preview.type === 'image' && picture.status !== Image.Ready)
@@ -1038,7 +1043,7 @@ PanelWindow {
                                             PentadIcon {
                                                 anchors.centerIn: parent; pixelSize: 28
                                                 source: pane.category === 'web' ? Qt.resolvedUrl('../assets/icons/material/media/search-symbolic.svg')
-                                                    : pane.category === 'command' || pane.category === 'source' ? window.iconSource(pane.result.icon)
+                                                    : ['command', 'source', 'filter', 'assistant'].includes(pane.category) ? window.iconSource(pane.result.icon)
                                                     : pane.category === 'file' ? window.kindGlyph(pane.preview.kind)
                                                     : Qt.resolvedUrl('../assets/icons/spotlight/clipboard.svg')
                                                 color: Theme.tokens.textMuted
@@ -1124,6 +1129,23 @@ PanelWindow {
                                         role: 'caption'; color: Theme.tokens.textMuted
                                         textFormat: Text.PlainText; wrapMode: Text.Wrap
                                         maximumLineCount: 3; elide: Text.ElideRight
+                                    }
+                                    PentadText {
+                                        width: parent.width; topPadding: Metrics.space3
+                                        visible: pane.category === 'filter' || pane.category === 'assistant'
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: pane.preview.content || ''
+                                        role: 'body'; wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                        textFormat: Text.PlainText
+                                        maximumLineCount: 4; elide: Text.ElideRight
+                                    }
+                                    PentadText {
+                                        width: parent.width; topPadding: Metrics.space2
+                                        visible: pane.category === 'assistant'
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: window.services.text('Nothing is sent until you press Send in chat.')
+                                        role: 'caption'; color: Theme.tokens.textMuted
+                                        wrapMode: Text.WordWrap
                                     }
                                     Column {
                                         id: factRows
@@ -1263,7 +1285,7 @@ PanelWindow {
                             id: message
                             objectName: 'spotlight-notice'
                             readonly property bool folderOnly: !!window.spotlight.canOpenContainingFolder
-                            readonly property string text: window.spotlight.error || window.spotlight.status
+                            readonly property string text: window.spotlight.error || window.spotlight.status || (window.spotlight.fileSearchNotice || '')
                                 || (folderOnly ? window.services.text('Could not select the item.') : '')
                             readonly property bool failed: !!window.spotlight.error
                             readonly property real maxWidth: Math.max(0, (list.visible ? list.width : body.width) - 32)
