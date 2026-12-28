@@ -22,7 +22,7 @@ ContinuousSurface {
     implicitHeight: Math.min(launchContent.implicitHeight + 2 * inset, availableHeight)
     fill: Theme.tokens.surfaceOverlay
     extent: Metrics.radiusLarge; clipContent: false
-    castsShadow: true
+    castsShadow: true; singlePassShadow: true
     Column {
         id: launchContent
         x: menu.inset; y: menu.inset

@@ -437,6 +437,8 @@
     "After": "Після",
     "Collapse changes": "Згорнути зміни",
     "Expand changes": "Розгорнути зміни",
+    "Recorded": "Записано",
+    "Restore to": "Відновити до",
     "Recorded value: {value}": "Записано: {value}",
     "Restore to: {value}": "Відновити до: {value}",
     "Current: {value}": "Поточне значення: {value}",

@@ -21,6 +21,13 @@ Item {
     readonly property size rasterSize: rasterScale > 1 ? Qt.size(Math.ceil(width * rasterScale * Screen.devicePixelRatio), Math.ceil(height * rasterScale * Screen.devicePixelRatio)) : Qt.size(0, 0)
     // Floating surfaces cast the shared overlay shadow; the caller keeps Metrics.overlayShadowRoom free around it.
     property bool castsShadow: false
+    // Opt in for a borderless floating surface: render its fill through the shadow effect
+    // exactly once. Compositing a second copy of the antialiased edge adds a translucent rim.
+    property bool singlePassShadow: false
+    // MultiEffect needs an accelerated scenegraph. The direct Shape still renders on software.
+    readonly property bool singlePassEffect: castsShadow && singlePassShadow
+        && GraphicsInfo.api !== GraphicsInfo.Unknown && GraphicsInfo.api !== GraphicsInfo.Null
+        && GraphicsInfo.api !== GraphicsInfo.Software && GraphicsInfo.api !== GraphicsInfo.OpenVG
     readonly property var cornerGeometry: CornerGeometry.surfaceGeometry(
         Math.max(0, width), Math.max(0, height), extent, concaveShoulder, joinOffset)
     // A true capsule with semicircular ends, for controls: at control height a continuous corner of
@@ -31,12 +38,12 @@ Item {
     default property alias content: contentHost.data
     containmentMask: surfaceShape
 
-    // A same-colour copy of the silhouette casts the shadow, so the content mask below stays exact.
+    // The legacy separate silhouette keeps outlined surfaces' shadow independent from their edge.
     Shape {
         anchors.fill: parent
-        visible: root.castsShadow
+        visible: root.castsShadow && !root.singlePassShadow
         preferredRendererType: Shape.CurveRenderer
-        layer.enabled: root.castsShadow
+        layer.enabled: root.castsShadow && !root.singlePassShadow
         layer.effect: OverlayShadowEffect {}
         ShapePath {
             fillColor: root.fill
@@ -47,6 +54,8 @@ Item {
     Shape {
         id: surfaceShape
         anchors.fill: parent
+        layer.enabled: root.singlePassEffect
+        layer.effect: OverlayShadowEffect {}
         containsMode: Shape.FillContains
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
