@@ -242,10 +242,10 @@ hyprctl plugin load "$(realpath build/drag-motion/libpentad-drag-motion.so)"
 
 Settings → System → Experimental → "Drag motion in every app" (`interface.dragMotion`). With the switch on, `services/DragMotion.qml` asks `tools/pentad_hypr_plugin.py` to:
 
-1. build the plugin on this computer against the installed Hyprland headers (`pkg-config hyprland`; Arch's `hyprland` package ships them), into `$XDG_CACHE_HOME/pentad/hypr-plugins/drag-motion/<key>/`. The key covers the running Hyprland's commit and the plugin source, so a Hyprland update builds again and older builds are removed. The helper uses CMake when available and can also use a C++23 compiler directly; no root password is involved, unlike `hyprpm update`.
+1. build the plugin on this computer against installed Hyprland headers (`pkg-config hyprland`), into `$XDG_CACHE_HOME/pentad/hypr-plugins/drag-motion/<key>/`. The key covers the running Hyprland commit and plugin source. CMake and make are optional; the helper can compile the single translation unit directly using a C++23 compiler. Compilation does not need root.
 2. load it with `hyprctl plugin load`. Hyprland forgets plugins when it exits, so the shell loads it again at every start while the switch is on. Turning the switch off runs `hyprctl plugin unload`.
 
-The line under the switch shows the state: building, running, or why it failed (missing compiler or headers, a failed build, a refused load), with Try again.
+Settings shows the status for each plugin independently. On native Arch-based systems with pacman, available packages and Polkit authorization, Install & retry explicitly installs only the missing compiler (`gcc`) or `pkgconf` in one transaction. Nothing is installed at startup. The helper rechecks tools and installed headers; the shell only attempts to load the selected plugin when the switch is still on, without overriding its crash guard. Unsupported package managers, unavailable packages or missing/mismatched Hyprland headers have manual guidance. Pentad does not install or upgrade Hyprland from this action.
 
 ### When it goes wrong
 
