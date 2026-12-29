@@ -13,6 +13,32 @@ import sys
 import json
 args = sys.argv[1:]
 name = Path(sys.argv[0]).name
+if name == 'pacman' and args[:2] == ['-Si', '--']:
+    import json
+    repo = json.loads(Path('repositories').read_text()) if Path('repositories').exists() else {}
+    package = args[-1]
+    if package in repo:
+        print('Name            : ' + package)
+        print('URL             : ' + repo[package])
+        sys.exit(0)
+    sys.exit(1)
+if name in ('pkexec', 'xdg-terminal-exec') and ('pentad-packages' in args or 'pentad-voice-install' in args):
+    import shutil
+    receipt = Path(args[args.index('pentad-voice-install') + 1]) if name == 'xdg-terminal-exec' else None
+    package = args[-1]
+    provider = package.removeprefix('aur/').removesuffix('-bin')
+    status = Path('transaction-status').read_text().strip() if Path('transaction-status').exists() else '0'
+    with open('calls', 'a') as log:
+        print(name, *args, file=log)
+    if receipt:
+        (receipt / 'started').write_text('started')
+    if status == '0' and not Path('omit-binary').exists():
+        shutil.copyfile(sys.argv[0], provider)
+        Path(provider).chmod(0o700)
+    if receipt:
+        (receipt / 'result').write_text(status)
+        sys.exit(0)  # launcher exit is not the package transaction exit
+    sys.exit(int(status))
 if '--help' in args:
     print('--toggle-transcription --cancel --output-file configure')
     sys.exit(0)
@@ -147,21 +173,84 @@ class VoiceTest(unittest.TestCase):
         self.assertFalse(json.loads(self.invoke('pentad_system.py', [], data).stdout)['ok'])
         self.assertEqual((self.root / 'calls').read_text().splitlines(), ['systemctl --user start voxtype.service'])
 
-    def test_install_opens_fixed_terminal_transaction_but_never_calls_package_manager_itself(self):
-        self.install('xdg-terminal-exec')
+    def package_repo(self, mapping):
+        (self.root / 'repositories').write_text(json.dumps(mapping))
+
+    def install_action(self, provider):
+        return json.loads(self.invoke('pentad_system.py', [], json.dumps(dict(operation='voice-action', action='install', provider=provider))).stdout)
+
+    def test_native_repo_install_works_without_aur_helper_or_terminal(self):
         self.install('pacman')
-        self.install('paru')
-        self.assertTrue(self.status()['canInstall'])
+        self.install('pkexec')
+        self.package_repo({'voxtype': 'https://voxtype.io/', 'handy-bin': 'https://github.com/cjpais/Handy'})
+        status = self.status()
+        self.assertEqual(status['install']['voxtype'], {'method': 'repo', 'package': 'voxtype'})
+        self.assertEqual(status['install']['handy'], {'method': 'repo', 'package': 'handy-bin'})
+        self.assertTrue(status['canInstall'])
+        self.assertFalse(status['canTerminal'])
         self.assertFalse((self.root / 'calls').exists())
-        data = json.dumps({'operation': 'voice-action', 'action': 'install', 'provider': 'voxtype'})
-        self.assertTrue(json.loads(self.invoke('pentad_system.py', [], data).stdout)['ok'])
-        import time
-        for _ in range(50):
-            if (self.root / 'calls').exists():
-                break
-            time.sleep(.02)
-        calls = (self.root / 'calls').read_text().splitlines()
-        self.assertEqual(len(calls), 1)
-        self.assertTrue(calls[0].startswith('xdg-terminal-exec bash -c '))
-        self.assertTrue(calls[0].endswith('pentad-voice-install ' + str(self.root / 'paru') + ' voxtype-bin'))
-        self.assertIn('read -r answer', calls[0])
+        self.assertEqual(self.install_action('voxtype'), {'ok': True, 'installed': True})
+        self.assertIn('voxtype', self.status()['installed'])
+        call = (self.root / 'calls').read_text()
+        self.assertTrue(call.startswith('pkexec sh -c '))
+        self.assertIn('pentad-packages voxtype', call)
+        self.assertNotIn('handy-bin', call)
+
+    def test_install_routes_per_app_and_recheck_availability(self):
+        self.install('pacman'); self.install('pkexec')
+        self.package_repo({'voxtype-bin': 'https://github.com/peteonrails/voxtype', 'handy': 'https://unrelated.example'})
+        status = self.status()
+        self.assertEqual(status['install']['voxtype']['method'], 'repo')
+        self.assertEqual(status['install']['handy']['reason'], 'no-aur-helper')
+        self.package_repo({})  # stale UI cannot trigger an old install plan
+        self.assertEqual(self.install_action('voxtype'), {'ok': False, 'reason': 'no-aur-helper'})
+        self.assertFalse((self.root / 'calls').exists())
+
+    def test_native_denial_and_success_without_provider_do_not_report_installed(self):
+        self.install('pacman'); self.install('pkexec')
+        self.package_repo({'voxtype': 'https://voxtype.io'})
+        (self.root / 'transaction-status').write_text('126')
+        self.assertEqual(self.install_action('voxtype'), {'ok':False,'reason':'denied'})
+        (self.root / 'transaction-status').write_text('0')
+        (self.root / 'omit-binary').touch()
+        self.assertEqual(self.install_action('voxtype'), {'ok':False,'reason':'install-not-detected'})
+        self.assertNotIn('voxtype',self.status()['installed'])
+
+    def test_aur_terminal_reports_real_receipt_and_rediscovers_provider(self):
+        self.install('xdg-terminal-exec'); self.install('pacman'); self.install('paru')
+        self.assertEqual(self.status()['install']['voxtype'], {'method':'aur','package':'voxtype-bin'})
+        self.assertFalse((self.root / 'calls').exists())
+        (self.root / 'transaction-status').write_text('130')
+        self.assertEqual(self.install_action('voxtype'), {'ok':False,'reason':'cancelled'})
+        (self.root / 'transaction-status').write_text('1')
+        self.assertEqual(self.install_action('voxtype'), {'ok':False,'reason':'install-failed'})
+        (self.root / 'transaction-status').write_text('0')
+        self.assertEqual(self.install_action('voxtype'), {'ok':True,'installed':True})
+        calls=(self.root / 'calls').read_text()
+        self.assertIn('xdg-terminal-exec bash -c ',calls)
+        self.assertIn('read -r answer',calls)
+        self.assertIn(str(self.root / 'paru') + ' -Syu --needed --confirm -- aur/voxtype-bin',calls)
+        self.assertIn('voxtype',self.status()['installed'])
+
+    def test_missing_unsupported_system_and_terminal_are_explained(self):
+        self.assertEqual(self.status()['install']['handy']['reason'], 'unsupported-system')
+        self.install('pacman'); self.install('yay')
+        self.assertEqual(self.status()['install']['handy']['reason'], 'no-terminal')
+        self.assertFalse((self.root / 'calls').exists())
+
+    def test_terminal_wrapper_decline_is_not_a_package_transaction(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('voice', TOOLS/'pentad_voice.py')
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        receipt = self.root/'receipt'; receipt.mkdir()
+        self.install('paru')
+        command = ['/bin/bash', '-c', module.TERMINAL_INSTALL, 'pentad-voice-install', str(receipt),
+                   'voxtype-bin', str(self.root/'paru'), '-Syu', '--needed', '--confirm', '--', 'voxtype-bin']
+        decline = subprocess.run(command, input='n\n', text=True, capture_output=True, timeout=5, cwd=self.root, env=self.env)
+        self.assertEqual(decline.returncode,130)
+        self.assertEqual((receipt/'result').read_text().strip(),'130')
+        self.assertFalse((self.root/'calls').exists())
+        accept = subprocess.run(command, input='yes\n\n', text=True, capture_output=True, timeout=5, cwd=self.root, env=self.env)
+        self.assertEqual(accept.returncode,0)
+        self.assertEqual((receipt/'result').read_text().strip(),'0')
+        self.assertEqual((self.root/'calls').read_text().strip(),'paru -Syu --needed --confirm -- voxtype-bin')

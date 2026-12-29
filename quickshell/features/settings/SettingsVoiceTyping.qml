@@ -34,6 +34,31 @@ Column {
         default: return t("Status unknown");
         }
     }
+    function installHint(app) {
+        if (!voice?.status?.ok || voice.checking) return t("Checking package availability…");
+        if (app.installMethod === "repo") return t("Install {package} from your system repositories.", { package: app.installPackage });
+        if (app.installMethod === "aur") return t("Install {package} from the AUR. Review the transaction in the terminal.", { package: app.installPackage });
+        if (app.installMethod === "terminal") return t("Review the package and system update in the terminal.");
+        switch (app.installReason) {
+        case "no-aur-helper": return t("Not in your repositories. An AUR helper (paru or yay) is needed.");
+        case "no-package-auth": return t("No package authorization tool was found.");
+        case "no-terminal": return t("No terminal app was found to install it in.");
+        case "unsupported-system": return t("Pentad can't install it on this system. Install it with your package manager.");
+        default: return t("No supported install method was found.");
+        }
+    }
+    function setupError() {
+        switch (voice?.failure || "") {
+        case "": return "";
+        case "save-failed": return t("Could not save provider.");
+        case "setup-failed": return t("Could not open setup. Try the setup guide.");
+        case "cancelled": case "denied": return t("Installation cancelled.");
+        case "install-not-detected": return t("The package manager finished, but the app was not found. Check the installation.");
+        case "install-timeout": case "timeout": return t("Installation status is unknown. Check your package manager before retrying.");
+        case "no-terminal": return t("No terminal app was found to install it in.");
+        default: return t("Install failed. Check your package manager and try again.");
+        }
+    }
     function guide(app) {
         guideFailure = Qt.openUrlExternally(app.guide) ? "" : t("Could not open the setup guide.");
     }
@@ -209,6 +234,15 @@ Column {
                             }
                             PentadText {
                                 Layout.fillWidth: true
+                                visible: card.missing && card.checked && !card.modelData.canInstall && !root.voice.checking
+                                role: "caption"
+                                color: Theme.tokens.textMuted
+                                wrapMode: Text.Wrap
+                                text: root.installHint(card.modelData)
+                                objectName: "voice-install-reason-" + card.modelData.id
+                            }
+                            PentadText {
+                                Layout.fillWidth: true
                                 visible: !card.missing
                                 role: "caption"
                                 color: Theme.tokens.textMuted
@@ -236,12 +270,15 @@ Column {
                             || (card.modelData.configure && root.voice?.status?.canTerminal)
                         PentadButton {
                             objectName: "voice-install-" + card.modelData.id
-                            visible: card.missing && card.checked && root.voice?.status?.canInstall === true
-                            variant: card.modelData.recommended ? "primary" : "secondary"
+                            visible: card.missing
+                            variant: card.modelData.recommended && card.modelData.canInstall ? "primary" : "secondary"
                             restFill: Theme.tokens.surfaceOverlay
-                            text: root.t("Install in terminal")
-                            feedbackDescription: root.t("Review the package and system update in the terminal.")
-                            requestedEnabled: root.allowed && !root.voice.checking
+                            pending: root.voice?.installingApp === card.modelData.id
+                            text: card.modelData.installMethod === "aur" || card.modelData.installMethod === "terminal"
+                                ? root.t("Install in terminal") : root.t("Install")
+                            feedbackDescription: root.installHint(card.modelData)
+                            accessibleName: root.t("Install {name}", { name: card.modelData.name })
+                            requestedEnabled: root.allowed && !root.voice.checking && card.modelData.canInstall
                             onClicked: root.voice.setup(card.modelData.id, "install")
                         }
                         PentadButton {
@@ -278,13 +315,13 @@ Column {
         SettingsRow {
             width: parent.width
             label: root.voice?.notice === "opened" ? root.t("Complete setup, then refresh")
+                : root.voice?.notice === "installed" ? root.t("Installed")
                 : root.voice?.status?.ok === false ? root.t("Could not check installed apps.")
                 : root.t("Check for installed apps")
             pending: !!root.voice?.checking || !!root.voice?.actionPending
             error: !!root.voice?.failure || root.guideFailure !== ""
             showErrorOutline: false
-            errorText: root.guideFailure || (root.voice?.failure === "save-failed" ? root.t("Could not save provider.")
-                : root.voice?.failure === "setup-failed" ? root.t("Could not open setup. Try the setup guide.") : "")
+            errorText: root.guideFailure || root.setupError()
             PentadButton {
                 objectName: "voice-refresh"
                 restFill: Theme.tokens.surfaceOverlay

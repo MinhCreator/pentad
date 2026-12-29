@@ -14,6 +14,7 @@ QtObject {
     readonly property string provider: Voice.activeProvider(status, preferred)
     property string preferenceRequest: ""
     property bool actionPending: false
+    property string installingApp: ""
     property string failure: ""
     property string notice: ""
     readonly property bool canChoose: enabled && phase === "idle" && !preferenceRequest
@@ -36,15 +37,23 @@ QtObject {
     function setup(app, action) {
         if (!canChoose || !["voxtype", "handy"].includes(app)
                 || !["install", "configure", "start-service"].includes(action)) return;
+        if (action === "install" && (checking || !apps.some(option => option.id === app && option.canInstall))) return;
         failure = "";
         notice = "";
+        installingApp = action === "install" ? app : "";
         actionPending = true;
         system.request({ operation: "voice-action", provider: app, action: action }, function(reply) {
             root.actionPending = false;
-            root.failure = reply.ok ? "" : "setup-failed";
-            root.notice = reply.ok && reply.launched ? "opened" : "";
+            root.installingApp = "";
+            if (action === "install") {
+                root.failure = reply.ok === true && reply.installed === true ? "" : (reply.reason || "install-failed");
+                root.notice = reply.ok === true && reply.installed === true ? "installed" : "";
+            } else {
+                root.failure = reply.ok ? "" : "setup-failed";
+                root.notice = reply.ok && reply.launched ? "opened" : "";
+            }
             root.refresh(true);
-        });
+        }, action === "install" ? 950000 : undefined);
     }
     readonly property bool checking: !!system.reading["voice-apps"]
     property string phase: "idle"

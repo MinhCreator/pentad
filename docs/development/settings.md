@@ -185,12 +185,19 @@ service. These are availability hints, not proof that the provider has loaded a 
 that a particular microphone can capture. Where readable, provider configuration supplies the
 explicit dictation shortcut; compositor-managed shortcuts are identified as such, not guessed.
 The Configure action opens Handy or Voxtype's interactive configuration. Start daemon explicitly
-starts an existing user `voxtype.service` without enabling it at login. On Arch with an installed
-AUR helper and terminal, Install in terminal presents the fixed package and full update for
-confirmation; otherwise follow the official [Handy instructions](https://github.com/cjpais/Handy#quick-start)
-or [Voxtype installation guide](https://github.com/peteonrails/voxtype/blob/dev/docs/INSTALL.md).
-On Arch, the AUR package names are `handy-bin` and `voxtype-bin`; availability is controlled by
-the package provider, not Pentad. Pentad does not run setup on page opening, choose
+starts an existing user `voxtype.service` without enabling it at login. On Arch and CachyOS, each
+provider independently checks the exact package name and upstream metadata in the locally
+configured pacman repositories. When found, Install uses the existing Pentad native
+package installer with the system authorization prompt; no terminal or AUR helper is required.
+Otherwise, where an AUR helper and terminal are available, Install in terminal presents the fixed
+package and full Arch update for explicit confirmation. A terminal launch alone is not success:
+Pentad waits for the transaction receipt, verifies that the provider executable is present, and
+refreshes provider status. The known AUR names are `handy-bin` and `voxtype-bin`; Pentad does not
+bootstrap a helper, add package repositories, or silently install an unrelated same-name package.
+Unsupported providers show a disabled Install action with the reason and the official
+[Handy instructions](https://github.com/cjpais/Handy#quick-start) or
+[Voxtype installation guide](https://github.com/peteonrails/voxtype/blob/dev/docs/INSTALL.md).
+Pentad does not run setup on page opening, choose
 models, download anything by itself, grant input-device access, or take ownership of other apps'
 global shortcuts. Voice settings respect the provider's own audio processing and storage preferences.
 
