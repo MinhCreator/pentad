@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # The plugins Pentad knows; the name is the one the plugin gives in PLUGIN_INIT.
 PLUGINS = {
-    "drag-motion": {"source": ROOT / "native" / "drag-motion", "name": "pentad-drag-motion"},
+    "drag-motion": {"source": ROOT / "native" / "drag-motion", "name": "pentad-drag-motion", "unit": "plugin.cpp"},
+    "drag-ring": {"source": ROOT / "native" / "drag-motion", "name": "pentad-drag-ring", "unit": "ring.cpp"},
 }
 BUILD_TIMEOUT = 600
 HYPRCTL_TIMEOUT = 15
@@ -69,20 +71,22 @@ def xdg(variable: str, fallback: str) -> Path:
     return Path(value) if value.startswith("/") else Path.home() / fallback
 
 
-def state_file() -> Path:
-    return xdg("XDG_STATE_HOME", ".local/state") / "pentad" / "hypr-plugins.json"
+def state_file(plugin: str) -> Path:
+    # Each helper runs independently at login. Preserve the existing motion crash guard.
+    filename = "hypr-drag-ring.json" if plugin == "drag-ring" else "hypr-plugins.json"
+    return xdg("XDG_STATE_HOME", ".local/state") / "pentad" / filename
 
 
-def read_state() -> dict:
+def read_state(plugin: str) -> dict:
     try:
-        value = json.loads(state_file().read_text(encoding="utf-8"))
+        value = json.loads(state_file(plugin).read_text(encoding="utf-8"))
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def write_state(state: dict) -> None:
-    target = state_file()
+def write_state(plugin: str, state: dict) -> None:
+    target = state_file(plugin)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp")
     temporary.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
@@ -148,13 +152,12 @@ def find_compiler() -> str:
 
 def build(plugin: str, spec: dict, commit: str) -> Path:
     source = spec["source"]
-    if not (source / "CMakeLists.txt").is_file():
+    if not (source / spec["unit"]).is_file():
         raise PluginError("no-source", str(source))
-    if not shutil.which("cmake"):
-        raise PluginError("no-cmake")
-    if not find_compiler():
+    compiler = find_compiler()
+    if not compiler:
         raise PluginError("no-compiler")
-    if not shutil.which("pkg-config") or run(["pkg-config", "--exists", "hyprland"], HYPRCTL_TIMEOUT).returncode != 0:
+    if not shutil.which("pkg-config") or run(["pkg-config", "--atleast-version=0.57.2", "hyprland"], HYPRCTL_TIMEOUT).returncode != 0:
         raise PluginError("no-headers")
     key = hashlib.sha256((commit + source_hash(source)).encode()).hexdigest()[:16]
     directory = xdg("XDG_CACHE_HOME", ".cache") / "pentad" / "hypr-plugins" / plugin / key
@@ -163,10 +166,20 @@ def build(plugin: str, spec: dict, commit: str) -> Path:
         return built[0]
     work = directory.with_name(key + ".work")
     shutil.rmtree(work, ignore_errors=True)
-    configure = run(["cmake", "-S", str(source), "-B", str(work), "-DCMAKE_BUILD_TYPE=Release"], BUILD_TIMEOUT)
-    if configure.returncode != 0:
-        raise PluginError("build-failed", tail(configure.stderr or configure.stdout))
-    compiled = run(["cmake", "--build", str(work), "--parallel"], BUILD_TIMEOUT)
+    if plugin == "drag-motion" and (source / "CMakeLists.txt").is_file() and shutil.which("cmake"):
+        configure = run(["cmake", "-S", str(source), "-B", str(work), "-DCMAKE_BUILD_TYPE=Release"], BUILD_TIMEOUT)
+        if configure.returncode != 0:
+            raise PluginError("build-failed", tail(configure.stderr or configure.stdout))
+        compiled = run(["cmake", "--build", str(work), "--parallel"], BUILD_TIMEOUT)
+    else:
+        # Single translation units. Match CMake's access to Hyprland's private drag state.
+        flags = run(["pkg-config", "--cflags", "--libs", "hyprland"], HYPRCTL_TIMEOUT)
+        if flags.returncode:
+            raise PluginError("no-headers", tail(flags.stderr))
+        work.mkdir(parents=True, exist_ok=True)
+        output = work / ("lib" + spec["name"] + ".so")
+        compiled = run([compiler, "-std=c++23", "-shared", "-fPIC", "-fno-access-control", "-O2",
+                        str(source / spec["unit"]), "-o", str(output), *shlex.split(flags.stdout)], BUILD_TIMEOUT)
     if compiled.returncode != 0:
         raise PluginError("build-failed", tail(compiled.stderr or compiled.stdout))
     libraries = sorted(work.rglob("*.so"))
@@ -185,7 +198,7 @@ def build(plugin: str, spec: dict, commit: str) -> Path:
 
 def enable(plugin: str, spec: dict, force: bool) -> dict:
     current = instance()
-    state = read_state()
+    state = read_state(plugin)
     entry = plugin_state(state, plugin)
     if is_loaded(spec["name"]):
         return {"ok": True, "state": "on"}
@@ -194,21 +207,21 @@ def enable(plugin: str, spec: dict, force: bool) -> dict:
         raise PluginError("crashed")
     library = build(plugin, spec, hyprland_commit())
     state[plugin] = {"pending": current, "path": str(library)}
-    write_state(state)
+    write_state(plugin, state)
     done = run(["hyprctl", "plugin", "load", str(library)], HYPRCTL_TIMEOUT)
     answer = (done.stdout + done.stderr).strip()
     if done.returncode != 0 or not is_loaded(spec["name"]):
         state[plugin] = {"path": str(library)}
-        write_state(state)
+        write_state(plugin, state)
         raise PluginError("load-failed", tail(answer))
     return {"ok": True, "state": "on"}
 
 
 def disable(plugin: str, spec: dict) -> dict:
-    state = read_state()
+    state = read_state(plugin)
     entry = plugin_state(state, plugin)
     state.pop(plugin, None)
-    write_state(state)
+    write_state(plugin, state)
     path = str(entry.get("path", ""))
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl") and path and is_loaded(spec["name"]):
         done = run(["hyprctl", "plugin", "unload", path], HYPRCTL_TIMEOUT)
@@ -218,11 +231,11 @@ def disable(plugin: str, spec: dict) -> dict:
 
 
 def healthy(plugin: str) -> dict:
-    state = read_state()
+    state = read_state(plugin)
     entry = plugin_state(state, plugin)
     if entry.get("pending"):
         state[plugin] = {key: value for key, value in entry.items() if key != "pending"}
-        write_state(state)
+        write_state(plugin, state)
     return {"ok": True, "state": "on"}
 
 

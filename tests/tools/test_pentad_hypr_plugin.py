@@ -25,9 +25,10 @@ FAKE_HYPRCTL = textwrap.dedent('''\
     elif args[:2] == ["plugin", "load"]:
         if os.environ.get("FAKE_HYPR_REFUSE"):
             print("error: version mismatch"); sys.exit(1)
-        loaded.append("pentad-drag-motion"); json.dump(loaded, open(store, "w")); print("ok")
+        loaded.append("pentad-drag-ring" if "drag-ring" in args[2] else "pentad-drag-motion"); json.dump(loaded, open(store, "w")); print("ok")
     elif args[:2] == ["plugin", "unload"]:
-        json.dump([n for n in loaded if n != "pentad-drag-motion"], open(store, "w")); print("ok")
+        name = "pentad-drag-ring" if "drag-ring" in args[2] else "pentad-drag-motion"
+        json.dump([n for n in loaded if n != name], open(store, "w")); print("ok")
 ''')
 
 CMAKE = textwrap.dedent('''\
@@ -37,7 +38,7 @@ CMAKE = textwrap.dedent('''\
 ''')
 
 
-@unittest.skipUnless(shutil.which('cmake') and (shutil.which('c++') or shutil.which('g++')), 'needs cmake and a C++ compiler')
+@unittest.skipUnless(shutil.which('pkg-config') and (shutil.which('c++') or shutil.which('g++')), 'needs pkg-config and a C++ compiler')
 class HyprPluginTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -81,6 +82,18 @@ class HyprPluginTest(unittest.TestCase):
         self.assertNotIn('pending', self.state()['drag-motion'])
         self.assertEqual(self.call({'operation': 'disable', 'plugin': 'drag-motion'}), {'ok': True, 'state': 'off'})
         self.assertEqual(self.call({'operation': 'status', 'plugin': 'drag-motion'})['state'], 'off')
+
+    def test_ring_and_motion_have_independent_lifetimes(self):
+        source = self.root / 'shell/native/drag-motion'
+        shutil.copy(source / 'plugin.cpp', source / 'ring.cpp')
+        ring = {'plugin': 'drag-ring'}
+        motion = {'plugin': 'drag-motion'}
+        self.assertEqual(self.call(dict(ring, operation='enable'))['state'], 'on')
+        self.assertEqual(self.call(dict(motion, operation='status'))['state'], 'off')
+        self.assertEqual(self.call(dict(motion, operation='enable'))['state'], 'on')
+        self.assertEqual(self.call(dict(motion, operation='disable'))['state'], 'off')
+        self.assertEqual(self.call(dict(ring, operation='status'))['state'], 'on')
+        self.assertEqual(self.call(dict(ring, operation='disable'))['state'], 'off')
 
     def test_a_new_hyprland_build_replaces_the_old_one(self):
         self.call({'operation': 'enable', 'plugin': 'drag-motion'})

@@ -4,13 +4,13 @@ import qs.components
 import qs.theme
 import "../../logic/hypr-plugin.mjs" as Plugin
 
-// Settings → System → Experimental, under the drag motion switch: what the plugin is doing now
+// Plugin status for the independent Ring and drag motion switches
 // (services/DragMotion.qml). A ring while it builds and loads, a plain line once it runs, the reason
 // and Try again when it failed or Hyprland stopped soon after loading it.
 Item {
     id: root
     required property var services
-    readonly property var plugin: services.dragMotion || null
+    required property var plugin
     readonly property var status: plugin ? plugin.status : Plugin.idle()
     readonly property string line: Plugin.statusText(status)
     objectName: "settings-panel-drag-motion"
