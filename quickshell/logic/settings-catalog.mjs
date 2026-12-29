@@ -616,6 +616,11 @@ export const pages = [
           help: 'Tiled windows share the screen without overlapping. Floating windows open over each other, and the ones already open are lifted too. '
             + 'With Hyprland\'s usual mouse keys, hold Super and drag a window to move it, or drag with the right button to resize it. '
             + 'Pentad sets this in Hyprland while it runs; your Hyprland config is not changed.' },
+        { key: 'settingsWindow', kind: 'select', control: 'segmented', document: 'interface', path: 'settingsWindow', default: 'float',
+          label: 'Settings window', keywords: ['settings', 'tiling', 'tiled', 'floating'],
+          options: [opt('float', 'Floating'), opt('tile', 'Tiled')],
+          help: 'Floating opens Settings over your windows, so they stay where they are. Tiled opens it in the layout like other windows, which moves them aside. '
+            + 'While new windows float, Settings floats too. Applies the next time Settings opens.' },
       ] },
       { id: 'borders', label: 'Borders', items: [
         { key: 'windowBorders', kind: 'select', control: 'segmented', document: 'interface', path: 'windowBorders', default: 'own',
