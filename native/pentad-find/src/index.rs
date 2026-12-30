@@ -373,20 +373,56 @@ impl Index {
             ids.extend(found.iter().map(|(name, dir)| self.push(folder, name, *dir)));
             return;
         }
+        // Typical directories have few children. Avoid allocating and hashing
+        // a temporary name table for a bounded small listing. Large listings
+        // keep the existing hash lookup.
+        const SMALL: usize = 16;
+        if found.len() <= SMALL {
+            let mut known = [NONE; SMALL];
+            let mut count = 0;
+            let small = {
+                let mut children = self.children(folder);
+                for id in children.by_ref().take(SMALL) {
+                    known[count] = id;
+                    count += 1;
+                }
+                children.next().is_none()
+            };
+            if small {
+                let known = &known[..count];
+                let mut kept = [false; SMALL];
+                self.sync_known(folder, found, ids, known, &mut kept[..count], |index, bytes| {
+                    known.iter().position(|&id| index.name(id) == bytes)
+                });
+                return;
+            }
+        }
         let known: Vec<u32> = self.children(folder).collect();
         let mut kept = vec![false; known.len()];
         let mut by_name: HashMap<u64, usize> = HashMap::with_capacity(known.len());
         for (at, &id) in known.iter().enumerate() {
             by_name.entry(key(self.name(id))).or_insert(at);
         }
-        for (name, dir) in found {
-            let bytes = name.as_bytes();
-            let at = match by_name.get(&key(bytes)) {
-                Some(&at) if self.name(known[at]) == bytes => Some(at),
-                Some(_) => known.iter().position(|&id| self.name(id) == bytes),
+        self.sync_known(folder, found, ids, &known, &mut kept, |index, bytes| {
+            match by_name.get(&key(bytes)) {
+                Some(&at) if index.name(known[at]) == bytes => Some(at),
+                Some(_) => known.iter().position(|&id| index.name(id) == bytes),
                 None => None,
-            };
-            match at {
+            }
+        });
+    }
+
+    fn sync_known(
+        &mut self,
+        folder: u32,
+        found: &[(String, bool)],
+        ids: &mut Vec<u32>,
+        known: &[u32],
+        kept: &mut [bool],
+        lookup: impl Fn(&Index, &[u8]) -> Option<usize>,
+    ) {
+        for (name, dir) in found {
+            match lookup(self, name.as_bytes()) {
                 Some(at) if self.is_dir(known[at]) == *dir && !kept[at] => {
                     kept[at] = true;
                     ids.push(known[at]);
@@ -680,6 +716,52 @@ mod tests {
         );
         index.sync(docs, &[], &mut ids);
         assert_eq!(index.paths(), vec!["/home/u/Documents", "/home/u/Reports"]);
+        check(&index);
+    }
+
+    #[test]
+    fn sync_reordered_children_keep_ids_across_small_boundary() {
+        for size in [1, 8, 16, 17, 32, 64] {
+            let mut index = Index::default();
+            let root = index.add_root("/fixture");
+            let found: Vec<_> = (0..size).map(|n| (format!("Звіт {n}.txt"), n % 5 == 0)).collect();
+            let mut ids = Vec::new();
+            index.sync(root, &found, &mut ids);
+            let revision = index.revision();
+            let original = ids.clone();
+            let reversed: Vec<_> = found.iter().rev().cloned().collect();
+            index.sync(root, &reversed, &mut ids);
+            assert_eq!(ids, original.iter().rev().copied().collect::<Vec<_>>());
+            assert_eq!(index.revision(), revision);
+            check(&index);
+        }
+    }
+
+    #[test]
+    fn sync_small_listing_can_grow_shrink_and_change_type() {
+        let mut index = Index::default();
+        let root = index.add_root("/fixture");
+        let mut found: Vec<_> = (0..16).map(|n| (format!("item-{n}"), false)).collect();
+        let mut ids = Vec::new();
+        index.sync(root, &found, &mut ids);
+        let original = ids.clone();
+        found[0].1 = true;
+        found.extend((16..33).map(|n| (format!("item-{n}"), false)));
+        index.sync(root, &found, &mut ids);
+        assert_ne!(ids[0], original[0]);
+        assert!(!index.is_alive(original[0]));
+        assert!(index.is_dir(ids[0]));
+        assert_eq!(&ids[1..16], &original[1..]);
+        let grown = ids.clone();
+        found.truncate(16);
+        index.sync(root, &found, &mut ids);
+        assert_eq!(&ids, &grown[..16]);
+        assert!(grown[16..].iter().all(|&id| !index.is_alive(id)));
+        // A duplicate supplied name follows the existing reconciliation behavior.
+        found.push(found[1].clone());
+        index.sync(root, &found, &mut ids);
+        assert_eq!(ids[1], grown[1]);
+        assert_ne!(ids[16], ids[1]);
         check(&index);
     }
 
