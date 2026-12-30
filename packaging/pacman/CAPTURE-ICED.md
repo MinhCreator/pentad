@@ -1,6 +1,6 @@
 # Standalone Capture Rust preview distribution
 
-`capture-iced.pin` is separate from the legacy `capture.pin`. Both ship disabled.
+`capture-iced.pin` is separate from the legacy `capture.pin`. The legacy pin remains disabled; the separately approved iced pin names the exact alpha.
 The preview does not replace the Qt editor or change the Shell's capture defaults.
 A disabled preview is never fetched, signed, advertised, or silently removed if it
 was previously published.
@@ -14,17 +14,17 @@ was previously published.
 - Executable SHA256: `2cf325b74dc73f8e97e70d9dbd21c73b51cdaa61a8705a3f112e89a6d3986d21`
 - [Exact main package CI](https://github.com/maxxxbond/pentad-capture/actions/runs/52594805541)
 
-The GitHub release is an unsigned alpha, not yet a signed repository package.
+The GitHub release is an unsigned alpha. Its separate repository-signed distribution is verified only after the existing Pacman repository workflow deploys.
 The CI built and installed the exact binary in a container, checked its actual
 GUI/clipboard against a synthetic image on a private X11 server, and removed it.
 These results do not replace physical Wayland compatibility or default parity.
 
-## Activation (requires separate maintainer approval)
+## Activation and verification
 
 1. Verify the public release tag and archive checksum against the reviewed
    source, package metadata and benchmarked executable. A version change needs
    a new immutable package rather than overwriting the reviewed bytes.
-2. After approval, create and review a separate pin change using the exact line:
+2. The approved pin is the exact line below. Any later update requires separate review:
 
    ```text
    enabled 0.1.0alpha1 1 x86_64 58cd8626f137bc787450e48e1867befd6e0d24a8cab5cd59cf67df3e11737832 cd81654f2913078cfd8ca7fa932484b1de0887f3

@@ -177,8 +177,9 @@ capture_read_pin "$work/capture.pin" "$arch" "$4"
         self.helper(cached=True, unsigned=True, refresh=False)
         self.assertEqual(self.log.read_text(), f"download {URL}\n")
 
-    def test_iced_disabled_pin_is_shipped_and_does_not_fetch(self):
-        self.assertEqual((PACMAN / "capture-iced.pin").read_text(), "disabled\n")
+    def test_iced_shipped_pin_is_exact_and_disabled_fixture_does_not_fetch(self):
+        self.assertEqual((PACMAN / "capture-iced.pin").read_text(),
+                         "enabled 0.1.0alpha1 1 x86_64 58cd8626f137bc787450e48e1867befd6e0d24a8cab5cd59cf67df3e11737832 cd81654f2913078cfd8ca7fa932484b1de0887f3\n")
         self.pin.write_text("disabled\n")
         result = self.helper(variant="iced")
         self.assertIn("built=\nfile=\n", result.stdout)
@@ -264,6 +265,7 @@ class CaptureBuildEntryTest(unittest.TestCase):
         self.capture_file = f"pentad-capture-{VERSION}-{REL}-x86_64.pkg.tar.zst"
         self.capture_digest = archive(self.capture / self.capture_file, f"pkgname = pentad-capture\npkgver = {VERSION}-{REL}\narch = x86_64\n")
         (self.pacman / "capture.pin").write_text(f"enabled {VERSION} {REL} x86_64 {self.capture_digest} {COMMIT}\n")
+        (self.pacman / "capture-iced.pin").write_text("disabled\n")
         for directory, name in ((self.shell, self.pentad_file), (self.published, self.qs_file)):
             (directory / name).write_bytes(b"mock package bytes")
             (directory / (name + ".sig")).write_bytes(b"fixture signature")
