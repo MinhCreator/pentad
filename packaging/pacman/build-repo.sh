@@ -149,6 +149,22 @@ if [ -n "$refresh" ]; then
      ! tar -xzOf "$work/published.db" --wildcards '*/desc' | grep -qx "$pentad_file"; then
     built=1
   fi
+  # A package-only or Qt refresh must not silently remove a published debug
+  # split for the same shell build. Never carry symbols from an older release.
+  debug_file=$repo-debug-$version-1-$arch.pkg.tar.zst
+  if [ -f "$work/published.db" ] &&
+      debug_desc=$(tar -xzOf "$work/published.db" "$repo-debug-$version-1/desc" 2>/dev/null); then
+    debug_sha=$(printf '%s\n' "$debug_desc" | awk -v file="$debug_file" '
+      $0 == "%FILENAME%" { names++; if ((getline line) > 0 && line == file) name_ok=1 }
+      $0 == "%SHA256SUM%" { sums++; if ((getline line) > 0) sum=line }
+      END { if (names != 1 || sums != 1 || !name_ok || length(sum) != 64 || sum !~ /^[a-f0-9]+$/) exit 1; print sum }
+    ') || fail 'published debug split has invalid metadata'
+    published_key_matches && fetch "$published/$arch" "$debug_file" verify ||
+      fail 'could not retain the existing signed same-version debug package; refusing to remove it'
+    [ "$(sha256sum -- "$packages/$debug_file" | cut -d ' ' -f1)" = "$debug_sha" ] ||
+      fail 'published debug split SHA256 does not match the repository'
+    echo "Reusing the published $debug_file."
+  fi
 else
   pacman -S --noconfirm --needed nodejs rust >/dev/null
   build_package "$pkgbuild" pentad -e "s/^pkgver=.*/pkgver=$version/" -e 's/^pkgrel=.*/pkgrel=1/'

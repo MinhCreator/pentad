@@ -277,10 +277,16 @@ class CaptureBuildEntryTest(unittest.TestCase):
         self.commands.mkdir()
         self.write_commands()
 
-    def make_published_db(self, with_capture=False):
+    def make_published_db(self, with_capture=False, with_debug=False, wrong_debug_hash=False):
         records = [(f"pentad-{self.release_version}-1", self.pentad_file, "1" * 64)]
         if with_capture:
             records.append((f"pentad-capture-{VERSION}-{REL}", self.capture_file, self.capture_digest))
+        if with_debug:
+            debug_file = f"pentad-debug-{self.release_version}-1-x86_64.pkg.tar.zst"
+            (self.published / debug_file).write_bytes(b"mock matching debug split")
+            (self.published / (debug_file + ".sig")).write_bytes(b"fixture signature")
+            digest = "0" * 64 if wrong_debug_hash else hashlib.sha256((self.published / debug_file).read_bytes()).hexdigest()
+            records.append((f"pentad-debug-{self.release_version}-1", debug_file, digest))
         make_db(self.published / "pentad.db", records)
 
     def write_commands(self):
@@ -430,6 +436,21 @@ raise AssertionError(cmd)
         self.assertIn("Reusing pinned", result.stdout)
         self.assertEqual((self.site/"sentinel").read_text(), "previous repository")
         self.assertNotIn("github.com/maxxxbond/pentad-capture/releases", self.log.read_text())
+
+    def test_refresh_preserves_signed_same_version_debug_package(self):
+        self.make_published_db(with_debug=True)
+        self.run_build(refresh=True)
+        debug_file = f"pentad-debug-{self.release_version}-1-x86_64.pkg.tar.zst"
+        target = self.site / "x86_64" / debug_file
+        self.assertEqual(target.read_bytes(), (self.published / debug_file).read_bytes())
+        self.assertEqual(Path(str(target)+".sig").read_bytes(), b"fixture signature")
+
+    def test_refresh_aborts_rather_than_removes_or_replaces_corrupted_debug_package(self):
+        self.make_published_db(with_debug=True, wrong_debug_hash=True)
+        result = self.run_build(refresh=True, expected=1)
+        self.assertIn("debug split SHA256", result.stderr)
+        self.assertEqual((self.site/"sentinel").read_text(), "previous repository")
+        self.assertNotIn("--detach-sign", self.log.read_text())
 
     def test_refresh_entry_corrupted_pin_keeps_previous_site(self):
         (self.pacman/"capture.pin").write_text(f"enabled {VERSION} {REL} x86_64 {'0'*64} {COMMIT}\n")
