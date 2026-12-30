@@ -14,7 +14,10 @@ Item {
     signal searchCleared()
     readonly property string query: services.settings.query
     readonly property var pageFrame: Groups.settingsFrame(width, Metrics)
-    readonly property var results: Search.search(Catalog.pages, query, services.i18n)
+    // Build the translated index only while searching, not once per keystroke or at shell startup.
+    readonly property bool searchActive: query.trim() !== ""
+    readonly property var searchIndex: searchActive ? Search.compileSearch(Catalog.pages, services.i18n) : []
+    readonly property var results: searchActive ? Search.searchCompiled(searchIndex, query) : []
     readonly property var groupsModel: {
         const byPage = {};
         const order = [];
