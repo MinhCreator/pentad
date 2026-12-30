@@ -4,6 +4,7 @@ import qs.components
 import qs.theme
 import "../../logic/pentads.mjs" as Pentads
 import "../../logic/widget-settings.mjs" as Builder
+import "../../logic/settings-groups.mjs" as Groups
 
 // Settings of one widget instance, built from its manifest: General (fields + Frame) and Placement.
 // The page is rendered by SettingsPage, so it shares its header, tabs, Reset and Saved/Undo.
@@ -37,12 +38,16 @@ Item {
     readonly property real pageMin: 480
     readonly property bool standBeside: manifest !== null && placement !== null && width - Metrics.standWidth - 2 * Metrics.space5 >= pageMin
 
+    // Center the editor and stand as a pair. The editor keeps its own two page insets.
+    readonly property var editorFrame: Groups.settingsFrame(width - Metrics.standWidth - Metrics.space5, Metrics)
+
     function t(source, args) { return services.text(source, args); }
 
     SettingsPage {
         id: inner
         objectName: "widget-settings-page"
-        width: root.standBeside ? root.width - Metrics.standWidth - Metrics.space5 : root.width
+        x: root.standBeside ? root.editorFrame.x - Metrics.space5 : 0
+        width: root.standBeside ? root.editorFrame.width + 2 * Metrics.space5 : root.width
         height: root.height
         visible: root.page !== null
         services: root.services
@@ -53,7 +58,7 @@ Item {
 
     // Built only while it is shown: a stand that stepped aside runs no widget.
     Loader {
-        x: inner.width
+        x: inner.x + inner.width
         y: inner.bodyTop
         width: Metrics.standWidth
         active: root.standBeside
@@ -67,8 +72,9 @@ Item {
     PentadText {
         objectName: "widget-settings-missing"
         visible: root.page === null
-        x: 24
-        y: 24
+        x: inner.gutter
+        y: Metrics.space5
+        width: inner.pageFrame.width
         text: root.t("Widget not found.")
         textFormat: Text.PlainText
         color: Theme.tokens.textMuted

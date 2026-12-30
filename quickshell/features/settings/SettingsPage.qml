@@ -27,7 +27,9 @@ Item {
         : Catalog.pages.find(function(entry) { return entry.id === root.pageId; }) || null
     readonly property var tabList: page && page.tabs ? page.tabs : []
     readonly property bool hasTabs: tabList.length > 0
-    readonly property real gutter: Metrics.space5
+    // Header, tabs, cards and the desktop preview share one centered frame.
+    readonly property var pageFrame: Groups.settingsFrame(width, Metrics)
+    readonly property real gutter: pageFrame.x
     // Where the first card starts, for what stands beside the page (the live stand).
     readonly property real bodyTop: header.height + Metrics.space4
     // Header API, driven by the settings controller.
@@ -257,7 +259,7 @@ Item {
             readonly property real titleStart: backButton.visible ? backButton.width + crumbLabel.width + 2 * Metrics.space2 : 0
             x: root.gutter
             y: Metrics.space5
-            width: header.width - 2 * root.gutter
+            width: root.pageFrame.width
             height: Math.ceil(titleLabel.implicitHeight)
             PentadButton {
                 id: backButton
@@ -448,7 +450,7 @@ Item {
             objectName: "settings-page-tabs"
             x: root.gutter
             y: summaryLabel.y + summaryLabel.height + Metrics.space3
-            width: Math.min(implicitWidth, header.width - 2 * root.gutter)
+            width: Math.min(implicitWidth, root.pageFrame.width)
             visible: root.hasTabs
             panelHeight: 0
             fill: Theme.tokens.surfaceRaised
@@ -470,9 +472,9 @@ Item {
     // scrolled underneath, so a page at rest keeps a clean top.
     Rectangle {
         objectName: "settings-page-header-rule"
-        x: 0
+        x: root.gutter
         y: header.height - height
-        width: parent.width
+        width: root.pageFrame.width
         height: 1
         color: Theme.tokens.outline
         opacity: scroll.ScrollBar.vertical.position > 0 ? 1 : 0
@@ -488,14 +490,13 @@ Item {
     // Keep the sample in view while the controls scroll. Short windows leave the monitor
     // chooser in the scrolling column so there is always room to edit a setting.
     readonly property bool desktop: heroKind === "desktop"
-    readonly property bool beside: desktop && width - 2 * gutter >= 2 * Metrics.settingsColumnMin + Metrics.settingsCardGap
+    readonly property bool beside: desktop && pageFrame.width >= 2 * Metrics.settingsColumnMin + Metrics.settingsCardGap
     readonly property bool pinScreens: beside && height - bodyTop >= 560
     Column {
         id: preview
-        x: root.beside ? root.width - root.gutter - width : root.gutter
+        x: root.gutter + root.pageFrame.width - width
         y: root.bodyTop
-        width: root.beside ? Math.max(Metrics.settingsColumnMin, Math.round((root.width - 2 * root.gutter) / 3))
-            : Math.max(0, root.width - 2 * root.gutter)
+        width: root.beside ? Metrics.settingsColumnMin : root.pageFrame.width
         spacing: Metrics.settingsCardGap
         visible: root.desktop
         Loader {
@@ -525,14 +526,15 @@ Item {
         id: scroll
         x: 0
         y: root.desktop && !root.beside ? preview.y + preview.height : header.height
-        width: root.beside ? preview.x - Metrics.settingsCardGap + root.gutter : parent.width
+        // Keep the scrollbar in the gap. It must never cover the preview.
+        width: root.beside ? preview.x : parent.width
         height: Math.max(0, parent.height - y)
         contentWidth: availableWidth
         clip: true
         Column {
             id: body
             x: root.gutter
-            width: Math.max(0, scroll.availableWidth - 2 * root.gutter)
+            width: root.pageFrame.width - (root.beside ? preview.width + Metrics.settingsCardGap : 0)
             topPadding: Metrics.space4
             bottomPadding: Metrics.space6
             // The same gap between cards across and down: the bento grid.

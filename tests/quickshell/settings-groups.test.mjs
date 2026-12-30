@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupedItems, sectionGrid, sectionRows } from '../../quickshell/logic/settings-groups.mjs';
+import { groupedItems, sectionGrid, sectionRows, settingsFrame } from '../../quickshell/logic/settings-groups.mjs';
 import { pages } from '../../quickshell/logic/settings-catalog.mjs';
 
 const sw = (key, chipGroup) => ({ key, control: 'toggle', chipGroup });
@@ -72,5 +72,32 @@ test('resizing changes spans in place and keeps each row full', () => {
         assert.equal(widths.reduce((sum, width) => sum + width, 0), tracks);
       }
     }
+  }
+});
+
+const metrics = { space5: 24, settingsColumnMin: 400, settingsPageMinWithNavigation: 640, settingsCardGap: 16 };
+
+test('the settings frame changes size only at a complete step, including both page insets', () => {
+  const sizes = [400, 592, 816, 1008, 1232];
+  for (const [i, size] of sizes.entries()) {
+    const threshold = size + 48;
+    assert.equal(settingsFrame(threshold - 1, metrics).width, i ? sizes[i - 1] : 399);
+    assert.deepEqual(settingsFrame(threshold, metrics), { x: 24, width: size });
+    assert.deepEqual(settingsFrame(threshold + 71, metrics), { x: 59, width: size });
+  }
+  assert.deepEqual(settingsFrame(424, metrics), { x: 24, width: 376 });
+  assert.deepEqual(settingsFrame(960, metrics), { x: 72, width: 816 });
+  assert.deepEqual(settingsFrame(1680, metrics), { x: 224, width: 1232 });
+  assert.equal(settingsFrame(879 - 56, metrics).width, settingsFrame(880 - 240, metrics).width);
+});
+
+test('settings margins are balanced and the preview leaves another standard page width', () => {
+  for (let viewport = 0; viewport <= 4096; viewport += 0.5) {
+    const { x, width } = settingsFrame(viewport, metrics);
+    const right = viewport - x - width;
+    assert.ok(x >= 0 && width >= 0 && right >= 0 && right - x < 2);
+    if (viewport >= 48) assert.ok(x >= 24 && right >= 24);
+    if (width >= 400) assert.ok([400, 592, 816, 1008, 1232].includes(width));
+    if (width >= 816) assert.ok([400, 592, 816].includes(width - 400 - 16));
   }
 });

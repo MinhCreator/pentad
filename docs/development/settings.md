@@ -17,6 +17,26 @@ arrow. Hover the row or focus it with the keyboard to see the destination; assis
 technology gets the same description. In-page results and the fallback when the
 replay service is unavailable keep their ordinary appearance.
 
+## Standard page widths
+
+Measure the page after the sidebar or rail has taken its space. Keep at least 24 logical pixels on each side. Use the largest inner width that fits and split the remainder evenly between the sides. On odd widths the trailing side gets the extra pixel. Below a 448 px page, shrink the inner width to the remaining space.
+
+| Page after navigation | Inner width | Ordinary columns | Controls beside a 400 px appearance preview |
+| --- | ---: | ---: | ---: |
+| 448–639 | 400 | 1 | Preview above |
+| 640–863 | 592 | 1 | Preview above |
+| 864–1055 | 816 | 2 | 400 |
+| 1056–1279 | 1008 | 2 | 592 |
+| 1280 and up | 1232 | 3 | 816 |
+
+Use `settingsFrame` in `logic/settings-groups.mjs` for the title, tabs, sections and search. A full-row editor spans this frame. The widget editor reserves the live stand and its gap before picking a width and centers the pair. Vertical padding stays independent of the side margins. A resize only moves existing delegates.
+
+## Compact layouts
+
+- In Network → Firewall, the port and protocol share a line when they fit. The action pair moves together to the next line before the inputs split. Resizing preserves the port and protocol.
+- The Models provider grid fits up to three cards. Each reserves a field width plus both card insets. Confirmation text wraps in full and the grid grows to keep the actions below it.
+- The provider sheet keeps its title and actions visible. Only the form scrolls. Keyboard focus brings the active field into view and a failed save reveals the error. A label or inline error can increase the height of its row.
+
 ## File map
 
 Logic (pure `.mjs`, tested with `node --test`), `quickshell/logic/`:
@@ -45,7 +65,7 @@ The look follows these rules:
 - One shape per kind of thing. What is pressed, dragged or picked is a true capsule with semicircular ends: `PentadButton`, chips (`SettingsChipSet`), dropdowns, steppers, segmented switches and page tabs (`PentadSegmented`, `PentadSmoothTabs`, with a concentric thumb) and the active navigation item (`SettingsNavItem`); a square icon button is a circle. A surface draws a capsule with `ContinuousSurface { capsule: true }`, not `extent: height / 2`: at control height a continuous corner of half the height reads as a rounded rectangle next to a real capsule. What holds content is a rounded rectangle: a card is `Metrics.radiusCard` = 14, a row inside a list on a card is `radiusMedium` = 8, the window and sheets are `Metrics.radiusPopover` = 16, and keycaps stay 6 px. The inner radius is the outer one minus the inset.
 - A field on a settings row (text, number box, stepper, hex colour, the sidebar search) takes the shape `Metrics.settingsFieldCapsule` names: a capsule like the controls beside it. Set it to `false` for the shell-wide 6 px field rectangle; nothing else changes. Outside Settings `PentadTextField` stays a 6 px rectangle.
 - A row is the name on the left and the control on the right (the "name above the field" layout was rejected). The sidebar has no footer; the mode (dark, light, automatic) lives in the header corner of the Wallpaper & appearance page and in the quick settings tile.
-- The grid. Page sections share as many columns as fit at `Metrics.settingsColumnMin` per card. Galleries and editors with their own grids span the row. Spacing comes from one scale, `Metrics.space1`–`space6` (4, 8, 12, 16, 24, 32), and a card has two vertical lines, `Metrics.settingsRowInset` (24) inside each edge. A label starts on the leading line and a control ends on the trailing line, whatever the control is; separators run from line to line; section captions, the page's reset action and search hits start on the leading line. The gutter outside the leading line belongs to the changed marker.
+- The grid. Page sections share as many columns as fit inside the standard page width at `Metrics.settingsColumnMin` per card. Galleries and editors with their own grids span the row. Spacing comes from one scale, `Metrics.space1`–`space6` (4, 8, 12, 16, 24, 32), and a card has two vertical lines, `Metrics.settingsRowInset` (24) inside each edge. A label starts on the leading line and a control ends on the trailing line, whatever the control is; separators run from line to line; section captions, the page's reset action and search hits start on the leading line. The gutter outside the leading line belongs to the changed marker.
 - Rows. A single-line row is `Metrics.settingsRowMinHeight` (44) tall and every control on a row is `Metrics.controlSmall` (28) tall. A control keeps its own width and hangs from the trailing line: a switch, a segmented switch (`segmentMinimumWidth` lowered so short labels stay compact), a dropdown as wide as its longest choice (`fitContent`), a value. A field, and a slider together with its number box, is `Metrics.settingsFieldWidth` (240) wide. A unit after the number box is caption-sized and sits on the number's baseline. When the label and the control do not fit side by side, the control drops under the label and starts on the leading line; a control up to 96 px wide never drops, its label elides instead. Wide editors (cards, lists, chips) always sit under the label and take the whole width; a toolbar above an editor that has no card of its own (the wallpaper gallery) keeps the two lines and the control height. A row has no icon: the help mark follows the label directly, and `SettingsRow.controlWidth` names the width of content that has no implicit width of its own.
 - The accent marks indicators only (the changed marker, the icon of the active navigation item, active sections in the placement thumbnail, the selection check) and does not fill containers.
 - Selection is tonal elevation: the active navigation item lifts by `Metrics.stateSelected` (a layer of the foreground over the sidebar), its label reaches full strength at medium weight and only its icon takes the accent. Hover and press lay `Metrics.stateHover` and `Metrics.statePressed` over whatever is there, the same in the sidebar and in the search results; the fill fades over `Motion.short`.

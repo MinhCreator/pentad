@@ -65,3 +65,21 @@ export function sectionGrid(sections, columns) {
     for (let i = 0; i < row.length; i++) spans.push(tracks / row.length);
   return { tracks, spans };
 }
+
+// The viewport excludes the sidebar. A standard page is one regular or wide card,
+// two regular cards, a wide and a regular card, or three regular cards.
+// A remainder belongs to the margins, never to individual fields or grid tracks.
+export function settingsFrame(viewport, metrics) {
+  const available = Math.max(0, viewport);
+  const inset = metrics.space5;
+  const room = Math.max(0, Math.floor(available - 2 * inset));
+  const card = metrics.settingsColumnMin;
+  const wide = metrics.settingsPageMinWithNavigation - 2 * inset;
+  const step = card + metrics.settingsCardGap;
+  const sizes = [card, wide, card + step, wide + step, card + 2 * step];
+  let width = Math.min(room, card);
+  for (const size of sizes) {
+    if (size <= room) width = size;
+  }
+  return { width, x: Math.floor((available - width) / 2) };
+}
