@@ -403,12 +403,10 @@ impl Index {
         for (at, &id) in known.iter().enumerate() {
             by_name.entry(key(self.name(id))).or_insert(at);
         }
-        self.sync_known(folder, found, ids, &known, &mut kept, |index, bytes| {
-            match by_name.get(&key(bytes)) {
-                Some(&at) if index.name(known[at]) == bytes => Some(at),
-                Some(_) => known.iter().position(|&id| index.name(id) == bytes),
-                None => None,
-            }
+        self.sync_known(folder, found, ids, &known, &mut kept, |index, bytes| match by_name.get(&key(bytes)) {
+            Some(&at) if index.name(known[at]) == bytes => Some(at),
+            Some(_) => known.iter().position(|&id| index.name(id) == bytes),
+            None => None,
         });
     }
 
