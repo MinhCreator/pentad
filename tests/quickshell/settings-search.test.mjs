@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, search } from '../../quickshell/logic/settings-search.mjs';
+import { matches, search, bestHits, compileSearch, searchCompiled, bestHitsCompiled } from '../../quickshell/logic/settings-search.mjs';
 import { catalogTranslator } from './i18n-helpers.mjs';
 
 const pages = [
@@ -121,4 +121,38 @@ test('the panel search puts settings named after the words before those found by
     assert.deepEqual(bestHits(pages, 'clock', null, 2).map(hit => hit.key), ['seconds', 'title']);
     assert.deepEqual(bestHits(pages, 'battery').map(hit => hit.key), ['battery']);
     assert.deepEqual(bestHits(pages, '  '), []);
+});
+
+
+test('compiled search preserves translations, catalog order and exact ranked prefixes', () => {
+    const index = compileSearch(pages, translated);
+    for (const q of ['', ' ', '’', 'ＡＣＣＥＮＴ', 'theme', 'zicons', 'nuitzz', 'apparence', 'chrono', 'dark night', 'no match']) {
+        assert.deepEqual(searchCompiled(index, q), search(pages, q, translated));
+        for (const limit of [0, 1, 2, 4, -1, 2.5, Infinity, NaN])
+            assert.deepEqual(bestHitsCompiled(index, q, limit), bestHits(pages, q, translated, limit));
+    }
+    const hits = searchCompiled(index, 'appearance');
+    hits[0].key = 'unrelated';
+    assert.deepEqual(searchCompiled(index, 'appearance'), search(pages, 'appearance', translated));
+});
+
+test('compiled rank preserves last item lookup for repeated keys, undefined labels and tabs', () => {
+    const fixture = [{ id: 'one', label: 'Page', keywords: ['match'], sections: [{ id: 's1', tab: 'a', items: [
+        { key: 'same', label: 'First' }, { key: 'none' }, { key: 'x', label: '{name}', labelArgs: { name: 'Match' } }
+    ] }] }, { id: 'two', label: 'Page', sections: [{ id: 's2', tab: 'b', items: [{ key: 'same', label: 'Match' }] }] }];
+    const t = { text: (label, args) => label === undefined ? 'match' : translated.text(label, args),
+        plural: translated.plural, keywords: () => [] };
+    const index = compileSearch(fixture, t);
+    assert.deepEqual(searchCompiled(index, 'match'), search(fixture, 'match', t));
+    assert.deepEqual(bestHitsCompiled(index, 'match', 3), bestHits(fixture, 'match', t, 3));
+});
+
+test('rebuilding an index with a changed catalog updates labels and catalog keywords', () => {
+    const first = compileSearch(pages, translated);
+    const updated = catalogTranslator({ 'Tray icons': 'Different label' }, { keywords: { 'item:showSeconds': 'newword' } });
+    const second = compileSearch(pages, updated);
+    assert.equal(searchCompiled(first, 'zicons').length, 1);
+    assert.equal(searchCompiled(second, 'zicons').length, 0);
+    assert.deepEqual(searchCompiled(second, 'newword'), search(pages, 'newword', updated));
+    assert.equal(searchCompiled(first, 'newword').length, 0);
 });
