@@ -1,18 +1,29 @@
-import { orEnglish } from './i18n.mjs';
+import { english, orEnglish } from './i18n.mjs';
 
 const normalize = (value) => String(value).normalize('NFKC').toLocaleLowerCase().replace(/[’'ʼ]/g, '');
-
-const queryWords = query => normalize(query).trim().split(/\s+/);
+const normalizePhrase = value => normalize(value).trim().replace(/\s+/g, ' ');
+const queryWords = query => normalizePhrase(query).split(' ');
 const matchesWords = (words, haystack) => words.every(word => haystack.includes(word));
 
 export function matches(query, text) {
-    const haystack = normalize(text);
-    return matchesWords(queryWords(query), haystack);
+    return matchesWords(queryWords(query), normalize(text));
 }
 
 const extraWords = (t, id) => typeof t.keywords === 'function' ? t.keywords(id) : [];
-const labelWords = (t, label, args, list) => [label, label === undefined ? '' : t.text(label, args), ...(list ?? []),
-    ...(list ?? []).map(word => t.text(word))];
+const labelForms = (entry, t) => entry?.label === undefined ? [] :
+    [english.text(entry.label, entry.labelArgs), t.text(entry.label, entry.labelArgs)];
+const keywordForms = (entry, t) => {
+    const words = entry?.keywords ?? [];
+    return words.concat(words.map(word => t.text(word)));
+};
+const searchText = words => normalizePhrase(words.join(' '));
+
+const isBarVisibility = hit => hit.pageId === 'bar' && hit.key.startsWith('show-');
+
+export function resultLabel(hit, text) {
+    const name = text(hit.label, hit.labelArgs);
+    return isBarVisibility(hit) ? text('Show {name} on bar', { name }) : name;
+}
 
 function hitFor(page, section, item) {
     const hit = { pageId: page.id, sectionId: section.id, key: item.key, label: item.label };
@@ -21,101 +32,73 @@ function hitFor(page, section, item) {
     return hit;
 }
 
-// Matches the English label and keywords, their translation by `tr` (services.i18n) and the
-// catalog's extra keywords. Hits carry the English label; the view translates it.
-export function search(pages, query, tr) {
-    const trimmed = String(query ?? '').trim();
-    if (trimmed === '') return [];
-    const terms = queryWords(trimmed);
-    const t = orEnglish(tr);
-    const results = [];
-    for (const page of pages) {
-        const pageText = [...labelWords(t, page.label, page.labelArgs, page.keywords), ...extraWords(t, 'page:' + page.id)];
-        for (const section of page.sections ?? []) {
-            for (const item of section.items ?? []) {
-                const text = [...pageText, ...labelWords(t, item.label, item.labelArgs, item.keywords), ...extraWords(t, 'item:' + item.key)].join(' ');
-                if (matchesWords(terms, normalize(text))) {
-                    results.push(hitFor(page, section, item));
-                }
-            }
-        }
-    }
-    return results;
-}
-
-// The few hits worth showing outside Settings (the left panel's search): settings whose own name or
-// keywords match come first, then those found only through their page or section, in catalog order.
-export function bestHits(pages, query, tr, limit = 4) {
-    const t = orEnglish(tr);
-    const terms = queryWords(String(query ?? ''));
-    const items = new Map();
-    for (const page of pages)
-        for (const section of page.sections ?? [])
-            for (const item of section.items ?? []) items.set(item.key, item);
-    const own = hit => {
-        const item = items.get(hit.key);
-        if (!item) return 1;
-        const words = [item.label, t.text(item.label, item.labelArgs), ...(item.keywords ?? []),
-            ...(item.keywords ?? []).map(word => t.text(word)),
-            ...(typeof t.keywords === 'function' ? t.keywords('item:' + item.key) : [])];
-        return matchesWords(terms, normalize(words.join(' '))) ? 0 : 1;
-    };
-    return search(pages, query, tr)
-        .map((hit, index) => ({ hit, index, rank: own(hit) }))
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
-        .slice(0, limit)
-        .map(entry => entry.hit);
-}
-
-// A search view owns this disposable catalog index while it has a query. Rebuild whenever the
-// catalog/translator changes; do not retain query text or assume a language stays the same.
+// A search view owns this disposable index while it has a query. Labels and keywords are indexed
+// in English and in the active language, with the catalog's extra keywords for pages and items.
 export function compileSearch(pages, tr) {
     const t = orEnglish(tr);
+    const translate = (label, args) => t.text(label, args);
     const entries = [];
-    const ownByKey = new Map();
     for (const page of pages) {
-        const pageText = [...labelWords(t, page.label, page.labelArgs, page.keywords), ...extraWords(t, 'page:' + page.id)];
+        const pageLabels = labelForms(page, t).map(normalizePhrase);
+        const pageText = searchText([...labelForms(page, t), ...keywordForms(page, t), ...extraWords(t, 'page:' + page.id)]);
+        const tabs = new Map((page.tabs ?? []).map(tab => [tab.id, searchText([...labelForms(tab, t), ...keywordForms(tab, t)])]));
         for (const section of page.sections ?? []) {
+            const sectionText = searchText([...labelForms(section, t), ...keywordForms(section, t), tabs.get(section.tab)]);
             for (const item of section.items ?? []) {
-                const own = [...labelWords(t, item.label, item.labelArgs, item.keywords), ...extraWords(t, 'item:' + item.key)];
-                // The old ranker uses the last occurrence of a key and calls text(undefined) for
-                // a missing label. Preserve those semantics, even for an injected test catalog.
-                const rank = item.label === undefined ? own.slice() : own;
-                if (item.label === undefined) rank[1] = t.text(item.label, item.labelArgs);
-                ownByKey.set(item.key, normalize(rank.join(' ')));
-                entries.push({ text: normalize([...pageText, ...own].join(' ')), hit: hitFor(page, section, item) });
+                const hit = hitFor(page, section, item);
+                const labels = labelForms(item, t);
+                const displayLabels = isBarVisibility(hit) ? [resultLabel(hit, english.text), resultLabel(hit, translate)] : labels;
+                const labelText = searchText(displayLabels === labels ? labels : labels.concat(displayLabels));
+                const ownText = searchText([labelText, ...keywordForms(item, t), ...extraWords(t, 'item:' + item.key)]);
+                const contextText = ownText + ' ' + sectionText;
+                entries.push({
+                    hit, pageLabels, exactLabels: displayLabels.map(normalizePhrase), labelText, ownText, contextText,
+                    text: contextText + ' ' + pageText,
+                });
             }
         }
     }
-    for (const entry of entries) entry.own = ownByKey.get(entry.hit.key);
     return entries;
 }
 
-export function searchCompiled(index, query) {
-    const trimmed = String(query ?? '').trim();
-    if (!trimmed) return [];
-    const terms = queryWords(trimmed);
-    const results = [];
-    for (const entry of index)
-        if (matchesWords(terms, entry.text)) results.push(Object.assign({}, entry.hit));
-    return results;
+function rank(entry, phrase, terms) {
+    if (entry.exactLabels.includes(phrase)) return 0;
+    // A whole page name (Power) should precede partial matches on other pages (Power saver).
+    if (entry.pageLabels.includes(phrase)) return 1;
+    if (matchesWords(terms, entry.labelText) && !isBarVisibility(entry.hit)) return 2;
+    if (matchesWords(terms, entry.ownText)) return 3;
+    if (matchesWords(terms, entry.contextText)) return 4;
+    return 5;
 }
 
-export function bestHitsCompiled(index, query, limit = 4) {
-    const trimmed = String(query ?? '').trim();
-    if (!trimmed || limit === 0) return [];
-    const terms = queryWords(trimmed);
-    const ownTerms = queryWords(String(query ?? ''));
-    const own = [], inherited = [];
-    // Only the two rank buckets exist. Keep the same stable catalog order; a normal positive
-    // integer limit lets us stop as soon as the highest-priority bucket is full.
+function rankedHits(index, phrase, limit) {
+    const terms = phrase.split(' ');
+    const buckets = [[], [], [], [], [], []];
     const bounded = Number.isInteger(limit) && limit > 0;
     for (const entry of index) {
         if (!matchesWords(terms, entry.text)) continue;
-        if (matchesWords(ownTerms, entry.own)) {
-            own.push(entry.hit);
-            if (bounded && own.length >= limit) break;
-        } else if (!bounded || inherited.length < limit) inherited.push(entry.hit);
+        const bucket = buckets[rank(entry, phrase, terms)];
+        if (!bounded || bucket.length < limit) bucket.push(entry.hit);
+        // Scan only until the highest-priority bucket can fill a bounded result on its own.
+        if (bounded && buckets[0].length === limit) break;
     }
-    return own.concat(inherited).slice(0, limit).map(hit => Object.assign({}, hit));
+    return [].concat(...buckets).slice(0, limit).map(hit => Object.assign({}, hit));
+}
+
+export function search(pages, query, tr) {
+    return bestHits(pages, query, tr, Infinity);
+}
+
+export function bestHits(pages, query, tr, limit = 4) {
+    const phrase = normalizePhrase(query ?? '');
+    return phrase && limit !== 0 ? rankedHits(compileSearch(pages, tr), phrase, limit) : [];
+}
+
+export function searchCompiled(index, query) {
+    return bestHitsCompiled(index, query, Infinity);
+}
+
+export function bestHitsCompiled(index, query, limit = 4) {
+    const phrase = normalizePhrase(query ?? '');
+    return phrase && limit !== 0 ? rankedHits(index, phrase, limit) : [];
 }
